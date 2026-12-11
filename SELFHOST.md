@@ -47,19 +47,57 @@ docker build -f netbird-server/combined/Dockerfile.multistage --target events -t
 docker build -f netbird-dashboard/docker/Dockerfile -t netbird-dashboard:selfhost-events-i18n-zh-cn-v2 netbird-dashboard
 ```
 
-## 接入现有自托管环境
+## 从官方自托管覆盖升级
 
-1. 备份原 Compose、配置文件和 Management 数据卷。保留现有的 `docker-compose.yml`、Dashboard 环境文件及数据卷，在同一目录放置 `compose.events.split.yaml`。该覆盖文件使用 NetBird 自带 Traefik 安装的 `netbird` 网络和服务名称。
-2. 在部署目录的 `.env` 设置 `NETBIRD_DOMAIN` 和 `NB_SELFHOST_FLOW_SECRET`。新安装用 `openssl rand -base64 32` 生成密钥，从旧事件版升级时沿用原密钥。使用不同的流量接收域名或 HTTPS 端口时，设置客户端可访问的 `NB_SELFHOST_FLOW_URL`，并让下面的入口路由匹配该域名。
-3. 如需推送，设置 `NB_SELFHOST_FLOW_WEBHOOK`（HTTPS）、`NB_SELFHOST_FLOW_WEBHOOK_ACCOUNT`（管理员调用 `GET /api/accounts` 得到的账户 ID）和可选的 `NB_SELFHOST_FLOW_WEBHOOK_TOKEN`。事件服务持有推送令牌。
-4. 从旧版 `compose.events.yaml` 升级时，先执行下方迁移。已有社区版且首次启用流量事件时，可直接启动。
+### 1. 核对部署类型与版本
+
+在官方部署目录运行 `docker compose config --services` 和 `docker compose config --networks`。覆盖文件适用于包含 `netbird-server`、`dashboard` 和 `netbird` 网络的单组织、单 Management 实例。沿用原部署目录、Compose 项目名（含原来的 `-p` 或 `COMPOSE_PROJECT_NAME`）和 Management 数据卷，现有用户、设备、策略、Setup Key 与登录设置随原数据一并使用。
+
+| 现有部署 | 切换方式 |
+| --- | --- |
+| 合并式部署，Server `v0.85.0`、Dashboard `v2.101.0` | 使用下方步骤覆盖镜像并新增事件服务。 |
+| 较旧的合并式部署 | 先按官方说明升级到扩展基线并验证，再切换镜像。 |
+| `management`、`signal` 和 `relay` 等各自运行的旧部署 | 先完成官方合并容器迁移，再按上方版本条件切换。 |
+| Server 或 Dashboard 高于扩展基线 | 等各自的对应上游版本合入扩展仓库，使用匹配版本的镜像。 |
+
+查版本时可查看 Dashboard 左下角的版本信息，同时用 `docker compose images` 记录切换前的官方镜像。后续使用更新的构建产物时，以上游升级 PR 的版本与构建运行的提交为准。[官方升级说明](https://docs.netbird.io/selfhosted/maintenance/upgrade)、[官方合并容器迁移指南](https://docs.netbird.io/selfhosted/migration/combined-container)
+
+### 2. 准备镜像、覆盖文件和环境变量
+
+1. 备份原 `docker-compose.yml`、`config.yaml`、`dashboard.env`、`.env`（若存在）和自有反向代理配置。记录当前官方镜像的版本或摘要，并保留可供回滚的本地镜像。
+2. 按[自动打包的镜像](#使用自动打包的镜像)导入三个镜像。GitHub Actions 提供 Linux amd64 镜像，其他架构可从源码构建。Server 和事件镜像使用同一次打包的产物。
+3. 将同一 Server 构建提交中的 [`compose.events.split.yaml`](compose.events.split.yaml) 复制到 `docker-compose.yml` 同一目录。保留原文件，启动时把覆盖文件放在第二个 `-f`。这样会沿用原来的 Management 配置、存储和 Dashboard 登录环境。
+4. 在原目录 `.env` 中设置 `NETBIRD_DOMAIN` 为现有域名（例如 `netbird.example.com`），将 `openssl rand -base64 32` 的输出填入 `NB_SELFHOST_FLOW_SECRET`。已有事件版沿用原密钥。流量接收走不同域名或 HTTPS 端口时，设置客户端可访问的 `NB_SELFHOST_FLOW_URL`，并配置该地址的代理路由。
+5. 如需推送，在 `.env` 设置 `NB_SELFHOST_FLOW_WEBHOOK` 为 HTTPS 地址、`NB_SELFHOST_FLOW_WEBHOOK_ACCOUNT` 为目标账户 ID，可同时设置 `NB_SELFHOST_FLOW_WEBHOOK_TOKEN`。管理员可通过 `GET /api/accounts` 查询账户 ID。
+
+### 3. 校验、备份数据并切换
+
+从旧的 `compose.events.yaml` 事件版切换时，先执行[旧事件数据库迁移](#从旧事件版迁移)。从官方版切换时，Compose 会创建独立的 `events_data` 卷，用于流量事件和进程间通信。
 
 ```sh
 docker compose -f docker-compose.yml -f compose.events.split.yaml config --quiet
-docker compose -f docker-compose.yml -f compose.events.split.yaml up -d netbird-server netbird-events dashboard
+docker compose -f docker-compose.yml -f compose.events.split.yaml config --images
 ```
 
-自有反向代理须将下列入口转发到事件服务。其余现有入口保持原代理配置。
+确认镜像为 `netbird-server:selfhost-events-split`、`netbird-events:selfhost` 和 `netbird-dashboard:selfhost-events-i18n-zh-cn-v2`。选在维护窗口停止原 Management，备份完整数据卷后切换。下面是使用官方默认 `/var/lib/netbird` 路径的 SQLite 部署示例。在使用外部数据库时，一并备份对应数据库。[官方备份与恢复说明](https://docs.netbird.io/selfhosted/maintenance/backup)
+
+```sh
+backup_dir="./netbird-data-before-upgrade-$(date +%Y%m%d-%H%M%S)"
+mkdir -m 700 "$backup_dir"
+docker compose -f docker-compose.yml stop netbird-server
+docker compose -f docker-compose.yml cp -a netbird-server:/var/lib/netbird/ "$backup_dir/"
+```
+
+备份成功后，在相同项目内启用覆盖文件，并检查三个服务的状态。后续操作扩展版时沿用这两个 `-f` 参数。
+
+```sh
+docker compose -f docker-compose.yml -f compose.events.split.yaml up -d --pull never netbird-server netbird-events dashboard
+docker compose -f docker-compose.yml -f compose.events.split.yaml ps
+```
+
+### 自有反向代理
+
+官方内置 Traefik 使用覆盖文件中的 `websecure`、`letsencrypt` 和 `netbird` 网络设置。使用自有代理时，给现有代理增加下表的两条路由。代理容器与事件服务在同一 Docker 网络时可以使用 `netbird-events:8080`。代理运行在 Docker 宿主机上时，可在覆盖文件的 `netbird-events` 服务下加入 `ports: ["127.0.0.1:18082:8080"]`，并将下表的上游地址改为 `127.0.0.1:18082`。[官方自有反向代理说明](https://docs.netbird.io/selfhosted/external-reverse-proxy)
 
 | 入口 | 上游 |
 | --- | --- |
@@ -67,6 +105,20 @@ docker compose -f docker-compose.yml -f compose.events.split.yaml up -d netbird-
 | `/ws-proxy/flow` | `netbird-events:8080`，传递 WebSocket Upgrade |
 
 事件服务在反向代理后接受连接，TLS 由反向代理终止。事件 SQLite 文件和内部 socket 位于 `events_data` 卷中。
+
+### 验证和回滚
+
+1. 在原域名登录 Dashboard，检查现有用户、设备、策略、路由和 Setup Key，确认至少一台原有设备可访问已配置的网络资源。
+2. 在 **设置 → 网络资源** 启用流量事件，用一台受支持的客户端产生连接后查看 **流量事件**。配置了 Webhook 时，在事件页面开启推送，检查接收端是否收到记录。
+3. 如需审批，在 **设置 → 身份验证** 启用，然后用一台测试设备验证注册和审批。已有设备保留访问，新注册设备（含 Setup Key 注册）获批后才可访问网络。
+
+回滚前先处理扩展版的待审批设备，并备份事件卷以便保留升级后产生的流量记录。停止扩展服务，用备份的原 Compose、配置和官方镜像恢复。若切换期间迁移过数据库，启动旧镜像前按官方恢复流程恢复到切换前的数据快照。[官方备份与恢复说明](https://docs.netbird.io/selfhosted/maintenance/backup)
+
+```sh
+docker compose -f docker-compose.yml -f compose.events.split.yaml stop dashboard netbird-events netbird-server
+# 确认原配置、官方镜像和需要恢复的数据已就绪。
+docker compose -f docker-compose.yml up -d --pull never netbird-server dashboard
+```
 
 ### 从旧事件版迁移
 
