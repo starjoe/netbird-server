@@ -1,0 +1,112 @@
+name: Sync official releases
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+    inputs:
+      pull_request:
+        description: 'Existing PR number to check again (leave blank to look for a release)'
+        type: string
+      verify_current:
+        description: 'Run the same checks on the current default branch'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: selfhost-upstream-${{ github.repository }}
+  cancel-in-progress: false
+
+env:
+  SYNC_BASE: selfhost-traffic
+  UPSTREAM_REPOSITORY: netbirdio/netbird
+  SYNC_AUTO_MERGE: 'false'
+
+jobs:
+  prepare:
+    if: github.repository == 'starjoe/netbird-selfhost-server' && github.ref_name == 'selfhost-traffic'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+      statuses: write
+    outputs:
+      sha: ${{ steps.candidate.outputs.sha }}
+      base: ${{ steps.candidate.outputs.base }}
+      pr: ${{ steps.candidate.outputs.pr }}
+      may_merge: ${{ steps.candidate.outputs.may_merge }}
+    env:
+      PULL_REQUEST: ${{ inputs.pull_request }}
+      VERIFY_CURRENT: ${{ inputs.verify_current }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - id: release
+        name: Check for an official release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/selfhost-upstream.sh discover
+      - id: candidate
+        name: Prepare the tested revision
+        if: steps.release.outputs.fetch_source == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+          RELEASE_SHA: ${{ steps.release.outputs.release_sha }}
+        run: |
+          if [[ "$VERIFY_CURRENT" != true && $(git rev-parse --is-shallow-repository) == true ]]; then
+            git fetch --unshallow --no-tags origin "$SYNC_BASE"
+          fi
+          bash .github/scripts/selfhost-upstream.sh prepare
+
+  test:
+    name: Compatibility tests
+    needs: prepare
+    if: needs.prepare.outputs.sha != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+      - name: Build and exercise both server processes
+        env:
+          CGO_ENABLED: '1'
+          NETBIRD_SELFHOST_TEST_BINARY: ${{ runner.temp }}/netbird-server
+        run: |
+          go build -o "$NETBIRD_SELFHOST_TEST_BINARY" ./combined
+          go build -o "$RUNNER_TEMP/netbird-events" ./management/cmd/events
+          go test -count=1 -v ./management/server/selfhosted/... ./management/server/integrations/integrated_validator/validator
+
+  report:
+    name: Report PR status
+    needs: [prepare, test]
+    if: always() && needs.prepare.outputs.pr != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+      statuses: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ needs.prepare.outputs.pr }}
+          TESTED_SHA: ${{ needs.prepare.outputs.sha }}
+          TESTED_BASE: ${{ needs.prepare.outputs.base }}
+          MAY_MERGE: ${{ needs.prepare.outputs.may_merge }}
+          TEST_RESULT: ${{ needs.test.result }}
+        run: bash .github/scripts/selfhost-upstream.sh report

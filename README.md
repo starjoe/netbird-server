@@ -4,6 +4,10 @@
 
 [查看构建、部署与迁移说明](SELFHOST.md)
 
+GitHub Actions 每小时检查一次官方正式版。发现新版本会创建升级 PR，并验证构建、设备审批、流量上报及 Webhook。测试通过后，PR 等待仓库维护者审核。
+
+[查看上游同步记录](https://github.com/starjoe/netbird-selfhost-server/actions/workflows/selfhost-upstream.yml)
+
 <div align="center">
   <p align="center">
     <img width="234" src="docs/media/logo-full.png" alt="NetBird logo"/>
