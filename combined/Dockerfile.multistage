@@ -22,6 +22,16 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     -X main.builtBy=docker" \
     -o netbird-server ./combined
 
+FROM builder AS events-builder
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=1 GOOS=linux go build -ldflags="-s -w" -o netbird-events ./management/cmd/events
+
+FROM ubuntu:24.04 AS events
+RUN apt update && apt install -y ca-certificates && rm -fr /var/cache/apt
+COPY --from=events-builder /app/netbird-events /go/bin/netbird-events
+ENTRYPOINT ["/go/bin/netbird-events"]
+
 FROM ubuntu:24.04
 RUN apt update && apt install -y ca-certificates && rm -fr /var/cache/apt
 ENTRYPOINT [ "/go/bin/netbird-server" ]

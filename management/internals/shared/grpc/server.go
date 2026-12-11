@@ -365,10 +365,28 @@ func (s *Server) Sync(req *proto.EncryptedMessage, srv proto.ManagementService_S
 
 	s.syncSem.Add(-1)
 
-	return PeerUpdateHandlerFactory(peerKey, updates, s.secretsManager, s.challenger,
+	handler := PeerUpdateHandlerFactory(peerKey, updates, s.secretsManager, s.challenger,
 		trackChallenge,
 		srv, func() { s.cancelPeerRoutines(ctx, accountID, peer, syncStart, updates) }).
-		WithMetrics(s.appMetrics).HandleUpdates(ctx)
+		WithMetrics(s.appMetrics)
+	handler.fullConfig = func(ctx context.Context) (*proto.NetbirdConfig, error) {
+		current, err := s.settingsManager.GetSettings(ctx, accountID, activity.SystemInitiator)
+		if err != nil {
+			return nil, err
+		}
+		var turn *Token
+		if s.config.TURNConfig != nil && s.config.TURNConfig.TimeBasedCredentials {
+			turn, err = s.secretsManager.GenerateTurnToken()
+			if err != nil {
+				return nil, err
+			}
+		}
+		relay, auth := s.relayCredentials(ctx, peer)
+		config := toNetbirdConfig(s.config, turn, relay, current.Extra, types.TwinAccountSettings(current))
+		setAuthToken(config, auth)
+		return config, nil
+	}
+	return handler.HandleUpdates(ctx)
 }
 
 func (s *Server) handleHandshake(ctx context.Context, srv proto.ManagementService_JobServer) (wgtypes.Key, error) {

@@ -498,6 +498,17 @@ func (am *DefaultAccountManager) UpdateAccountSettings(ctx context.Context, acco
 		am.fillIntegrationExtraSettings(ctx, accountID, newSettings)
 	}
 
+	if extraSupplied && newSettings.Extra != nil {
+		wasEnabled := oldSettings.Extra != nil && oldSettings.Extra.PeerApprovalEnabled
+		if wasEnabled != newSettings.Extra.PeerApprovalEnabled {
+			event := activity.AccountPeerApprovalDisabled
+			if newSettings.Extra.PeerApprovalEnabled {
+				event = activity.AccountPeerApprovalEnabled
+			}
+			am.StoreEvent(ctx, userID, accountID, accountID, event, nil)
+		}
+	}
+
 	am.handleRoutingPeerDNSResolutionSettings(ctx, oldSettings, newSettings, userID, accountID)
 	am.handleLazyConnectionSettings(ctx, oldSettings, newSettings, userID, accountID)
 	am.handlePeerLoginExpirationSettings(ctx, oldSettings, newSettings, userID, accountID)

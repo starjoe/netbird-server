@@ -8,6 +8,7 @@ import (
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	pb "google.golang.org/protobuf/proto"
 
 	"github.com/netbirdio/netbird/encryption"
 	"github.com/netbirdio/netbird/management/internals/controllers/network_map"
@@ -42,6 +43,8 @@ func PeerUpdateHandlerFactory(
 // then debounces subsequent rapid updates, ensuring only the latest update is sent
 // after a quiet period.
 type PeerUpdateHandler struct {
+	lastFlow       *proto.FlowConfig
+	fullConfig     func(context.Context) (*proto.NetbirdConfig, error)
 	peerKey        wgtypes.Key
 	updates        chan *network_map.UpdateMessage
 	appMetrics     telemetry.AppMetrics
@@ -128,10 +131,24 @@ func (pu *PeerUpdateHandler) SendUpdate(ctx context.Context, update *network_map
 		return status.Errorf(codes.Internal, "failed processing update message")
 	}
 
-	if stampCertificateChallenges(update.Update.GetChecks(), pu.challenger, pu.peerKey) && pu.onChallengeStamped != nil {
+	response := update.Update
+	if update.DesiredFlow != nil && pu.fullConfig != nil && !pb.Equal(pu.lastFlow, update.DesiredFlow) {
+		config, err := pu.fullConfig(ctx)
+		if err != nil {
+			pu.cleanupFunc()
+			return status.Error(codes.Unavailable, "unable to refresh peer configuration")
+		}
+		config.Flow = update.DesiredFlow
+		response = pb.CloneOf(response)
+		response.NetbirdConfig = config
+	}
+	if flow := response.GetNetbirdConfig().GetFlow(); flow != nil {
+		pu.lastFlow = flow
+	}
+	if stampCertificateChallenges(response.GetChecks(), pu.challenger, pu.peerKey) && pu.onChallengeStamped != nil {
 		pu.onChallengeStamped()
 	}
-	encryptedResp, err := pu.encrypter.EncryptMessage(pu.peerKey, key, update.Update)
+	encryptedResp, err := pu.encrypter.EncryptMessage(pu.peerKey, key, response)
 	if err != nil {
 		pu.cleanupFunc()
 		return status.Errorf(codes.Internal, "failed processing update message")

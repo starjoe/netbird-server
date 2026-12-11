@@ -2,7 +2,9 @@ package server
 
 import (
 	"context"
+	"net/http"
 	"os"
+	"time"
 
 	log "github.com/sirupsen/logrus"
 
@@ -24,9 +26,12 @@ import (
 	"github.com/netbirdio/netbird/management/server/geolocation"
 	"github.com/netbirdio/netbird/management/server/groups"
 	"github.com/netbirdio/netbird/management/server/idp"
+	"github.com/netbirdio/netbird/management/server/integrations/extra_settings"
 	"github.com/netbirdio/netbird/management/server/networks"
 	"github.com/netbirdio/netbird/management/server/networks/resources"
 	"github.com/netbirdio/netbird/management/server/networks/routers"
+	"github.com/netbirdio/netbird/management/server/selfhosted/flowconfig"
+	"github.com/netbirdio/netbird/management/server/selfhosted/traffic"
 	"github.com/netbirdio/netbird/management/server/types"
 
 	"github.com/netbirdio/netbird/management/server/permissions"
@@ -70,7 +75,10 @@ func (s *BaseServer) UsersManager() users.Manager {
 
 func (s *BaseServer) SettingsManager() settings.Manager {
 	return Create(s, func() settings.Manager {
-		extraSettingsManager := integrations.NewManager(s.EventStore())
+		var extraSettingsManager extra_settings.Manager = integrations.NewManager(s.EventStore())
+		if flows := s.selfhostTraffic(); flows != nil {
+			extraSettingsManager = flows
+		}
 
 		idpConfig := settings.IdpConfig{}
 		if s.Config.EmbeddedIdP != nil && s.Config.EmbeddedIdP.Enabled {
@@ -79,6 +87,45 @@ func (s *BaseServer) SettingsManager() settings.Manager {
 		}
 
 		return settings.NewManager(s.Store(), s.UsersManager(), extraSettingsManager, s.PermissionsManager(), idpConfig)
+	})
+}
+
+func (s *BaseServer) selfhostTraffic() *traffic.Store {
+	if os.Getenv(flowconfig.PublicURL) == "" {
+		return nil
+	}
+	return Create(s, func() *traffic.Store {
+		if err := flowconfig.Validate(); err != nil {
+			log.Fatalf("self-hosted flow configuration: %v", err)
+		}
+		dir := os.Getenv(traffic.DataDirEnv)
+		if dir == "" {
+			log.Fatalf("%s is required when flow reporting is enabled", traffic.DataDirEnv)
+		}
+		flows, err := traffic.Open(dir)
+		if err != nil {
+			log.Fatalf("open self-hosted flow store: %v", err)
+		}
+		directory, listener, err := traffic.ServeDirectory(dir, traffic.LocalDirectory{Peers: s.Store(), Flows: flows}, s.EventStore())
+		if err != nil {
+			log.Fatalf("start private events directory: %v", err)
+		}
+		go func() {
+			if err := directory.Serve(listener); err != nil && err != http.ErrServerClosed {
+				log.WithError(err).Error("private events directory stopped")
+			}
+		}()
+		s.OnStop(func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			if err := directory.Shutdown(ctx); err != nil {
+				_ = directory.Close()
+			}
+			if err := flows.Close(); err != nil {
+				log.WithError(err).Error("close self-hosted flow store")
+			}
+		})
+		return flows
 	})
 }
 

@@ -17,6 +17,8 @@ const (
 )
 
 type UpdateMessage struct {
+	// DesiredFlow is resolved against fresh relay credentials by the stream owner.
+	DesiredFlow *proto.FlowConfig
 	Update      *proto.SyncResponse
 	MessageType MessageType
 }

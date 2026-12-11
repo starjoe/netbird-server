@@ -278,6 +278,7 @@ func (am *DefaultAccountManager) UpdatePeer(ctx context.Context, accountID, user
 	var sshChanged bool
 	var loginExpirationChanged bool
 	var inactivityExpirationChanged bool
+	var approvalChanged bool
 	var dnsDomain string
 
 	err = am.Store.ExecuteInTransaction(ctx, func(transaction store.Store) error {
@@ -302,7 +303,7 @@ func (am *DefaultAccountManager) UpdatePeer(ctx context.Context, accountID, user
 
 		dnsDomain = am.networkMapController.GetDNSDomain(settings)
 
-		update, _, err = am.integratedPeerValidator.ValidatePeer(ctx, update, peer, userID, accountID, dnsDomain, peerGroupList, settings.Extra)
+		update, approvalChanged, err = am.integratedPeerValidator.ValidatePeer(ctx, update, peer, userID, accountID, dnsDomain, peerGroupList, settings.Extra)
 		if err != nil {
 			return err
 		}
@@ -380,6 +381,13 @@ func (am *DefaultAccountManager) UpdatePeer(ctx context.Context, accountID, user
 		return nil, err
 	}
 
+	if approvalChanged {
+		event := activity.PeerApproved
+		if peer.Status.RequiresApproval {
+			event = activity.PeerApprovalRevoked
+		}
+		am.StoreEvent(ctx, userID, peer.ID, accountID, event, peer.EventMeta(dnsDomain))
+	}
 	if sshChanged {
 		event := activity.PeerSSHEnabled
 		if !peer.SSHEnabled {
@@ -862,8 +870,6 @@ func (am *DefaultAccountManager) AddPeer(ctx context.Context, accountID, setupKe
 		}
 	}
 
-	newPeer = am.integratedPeerValidator.PreparePeer(ctx, accountID, newPeer, peerAddConfig.GroupsToAdd, settings.Extra, temporary)
-
 	network, err := am.Store.GetAccountNetwork(ctx, store.LockingStrengthNone, accountID)
 	if err != nil {
 		return nil, nil, nil, false, fmt.Errorf("failed getting network: %w", err)
@@ -925,6 +931,12 @@ func (am *DefaultAccountManager) AddPeer(ctx context.Context, accountID, setupKe
 		}
 
 		insertErr = am.Store.ExecuteInTransaction(ctx, func(transaction store.Store) error {
+			// Serialize admission with enabling or disabling the account gate.
+			current, err := transaction.GetAccountSettings(ctx, store.LockingStrengthShare, accountID)
+			if err != nil {
+				return err
+			}
+			newPeer = am.integratedPeerValidator.PreparePeer(ctx, accountID, newPeer, peerAddConfig.GroupsToAdd, current.Extra, temporary)
 			err = transaction.AddPeerToAccount(ctx, newPeer)
 			if err != nil {
 				return err

@@ -24,6 +24,7 @@ import (
 	"github.com/netbirdio/netbird/management/server/account"
 	"github.com/netbirdio/netbird/management/server/integrations/integrated_validator"
 	nbpeer "github.com/netbirdio/netbird/management/server/peer"
+	"github.com/netbirdio/netbird/management/server/selfhosted/flowconfig"
 	"github.com/netbirdio/netbird/management/server/settings"
 	"github.com/netbirdio/netbird/management/server/store"
 	"github.com/netbirdio/netbird/management/server/telemetry"
@@ -238,6 +239,7 @@ func (c *Controller) sendUpdatesFromData(ctx context.Context, accountID string, 
 			start = time.Now()
 
 			peerGroups := maps.Keys(nmData.GetPeerGroups(p.ID))
+			desiredFlow := flowconfig.Desired(p.ID, peerGroups, extraSettings)
 			var update *proto.SyncResponse
 
 			commonSyncMessageVersion := sharedgrpc.HighestCommonSyncMessageVersion(
@@ -261,6 +263,7 @@ func (c *Controller) sendUpdatesFromData(ctx context.Context, accountID string, 
 				c.metrics.CountToComponentSyncResponseDuration(time.Since(start))
 
 				c.peersUpdateManager.SendUpdate(ctx, p.ID, &network_map.UpdateMessage{
+					DesiredFlow: desiredFlow,
 					Update:      update,
 					MessageType: network_map.MessageTypeNetworkMap,
 				})
@@ -277,6 +280,7 @@ func (c *Controller) sendUpdatesFromData(ctx context.Context, accountID string, 
 			c.metrics.CountToSyncResponseDuration(time.Since(start))
 
 			c.peersUpdateManager.SendUpdate(ctx, p.ID, &network_map.UpdateMessage{
+				DesiredFlow: desiredFlow,
 				Update:      update,
 				MessageType: network_map.MessageTypeNetworkMap,
 			})

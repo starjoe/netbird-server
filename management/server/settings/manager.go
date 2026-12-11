@@ -79,9 +79,10 @@ func (m *managerImpl) GetSettings(ctx context.Context, accountID, userID string)
 	}
 
 	// Once we migrate the peer approval to settings manager this merging is obsolete
-	if settings.Extra != nil {
-		settings.Extra.CopyIntegrationFieldsFrom(extraSettings)
+	if settings.Extra == nil {
+		settings.Extra = &types.ExtraSettings{}
 	}
+	settings.Extra.CopyIntegrationFieldsFrom(extraSettings)
 
 	// Fill in IdP-related runtime settings
 	settings.EmbeddedIdpEnabled = m.idpConfig.EmbeddedIdpEnabled
@@ -106,8 +107,7 @@ func (m *managerImpl) GetExtraSettings(ctx context.Context, accountID string) (*
 		settings.Extra = &types.ExtraSettings{}
 	}
 
-	settings.Extra.FlowEnabled = extraSettings.FlowEnabled
-	settings.Extra.FlowGroups = extraSettings.FlowGroups
+	settings.Extra.CopyIntegrationFieldsFrom(extraSettings)
 
 	return settings.Extra, nil
 }
