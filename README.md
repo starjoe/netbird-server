@@ -1,3 +1,8 @@
+## NetBird 自托管事件版
+
+这个社区衍生版本提供独立的流量事件服务、HTTPS Webhook 推送和设备审批。配套的 [Dashboard](https://github.com/starjoe/netbird-selfhost-dashboard) 支持简体中文。
+
+[查看构建、部署与迁移说明](SELFHOST.md)
 
 <div align="center">
   <p align="center">

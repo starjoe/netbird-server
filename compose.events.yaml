@@ -1,0 +1,24 @@
+services:
+  dashboard:
+    image: netbird-dashboard:selfhost-events
+  netbird-server:
+    image: netbird-server:selfhost-events
+    environment:
+      NB_SELFHOST_FLOW_URL: "${NB_SELFHOST_FLOW_URL:-https://${NETBIRD_DOMAIN:?Set NETBIRD_DOMAIN to your NetBird domain}}"
+      NB_SELFHOST_FLOW_SECRET: "${NB_SELFHOST_FLOW_SECRET:?Generate a base64-encoded secret with openssl rand -base64 32}"
+      NB_SELFHOST_FLOW_WEBHOOK: "${NB_SELFHOST_FLOW_WEBHOOK:-}"
+      NB_SELFHOST_FLOW_WEBHOOK_ACCOUNT: "${NB_SELFHOST_FLOW_WEBHOOK_ACCOUNT:-}"
+      NB_SELFHOST_FLOW_WEBHOOK_TOKEN: "${NB_SELFHOST_FLOW_WEBHOOK_TOKEN:-}"
+    labels:
+      traefik.http.routers.netbird-events-grpc.rule: 'Host(`${NETBIRD_DOMAIN}`) && PathPrefix(`/flow.FlowService/`)'
+      traefik.http.routers.netbird-events-grpc.entrypoints: websecure
+      traefik.http.routers.netbird-events-grpc.tls: "true"
+      traefik.http.routers.netbird-events-grpc.tls.certresolver: letsencrypt
+      traefik.http.routers.netbird-events-grpc.priority: "101"
+      traefik.http.routers.netbird-events-grpc.service: netbird-server-h2c
+      traefik.http.routers.netbird-events-ws.rule: 'Host(`${NETBIRD_DOMAIN}`) && Path(`/ws-proxy/flow`)'
+      traefik.http.routers.netbird-events-ws.entrypoints: websecure
+      traefik.http.routers.netbird-events-ws.tls: "true"
+      traefik.http.routers.netbird-events-ws.tls.certresolver: letsencrypt
+      traefik.http.routers.netbird-events-ws.priority: "101"
+      traefik.http.routers.netbird-events-ws.service: netbird-server
