@@ -1,30 +1,44 @@
-## NetBird 自托管事件版
+# NetBird Server
 
-这个版本面向单组织自托管，提供流量事件查询、流量与审计事件的 HTTPS Webhook 推送，以及新设备审批。Server 负责账户、客户端注册和网络策略，独立的 `netbird-events` 服务负责接收、存储和推送事件。配套 Dashboard 支持 9 种界面语言。[Dashboard 仓库](https://github.com/starjoe/netbird-dashboard)
+**English** · [简体中文](README.zh-CN.md)
 
-### 覆盖现有官方自托管
+## Self-hosted event edition
 
-使用官方合并式 `netbird-server` 和 `dashboard` 的单实例，可以在原 Compose 项目内换用扩展镜像。当前扩展的上游基线是 Server `v0.85.0` 和 Dashboard `v2.101.0`。旧的分容器部署先按官方指南迁移为合并式部署。现网版本高于扩展基线时，等扩展仓库跟进对应版本并完成构建再切换。[官方合并容器迁移指南](https://docs.netbird.io/selfhosted/migration/combined-container)
+This edition adds traffic event queries, HTTPS webhooks for traffic and audit events, and approval for newly registered peers to a single-organization deployment. `netbird-server` manages accounts, peer enrollment, and network policies. The separate `netbird-events` service receives, stores, and delivers events. The companion Dashboard supports nine interface languages. [Dashboard README](https://github.com/starjoe/netbird-dashboard/blob/selfhost-traffic/README.md)
 
-1. 在原部署目录备份 Compose、配置、登录配置和 Management 数据。保留原项目名、域名及数据卷。
-2. 从两个仓库成功的 Actions 运行下载镜像包并用 `docker load` 导入。将 Server 构建对应版本的 `compose.events.split.yaml` 复制到原 `docker-compose.yml` 同一目录。
-3. 在原目录的 `.env` 填写 `NETBIRD_DOMAIN` 和 `NB_SELFHOST_FLOW_SECRET`。官方内置 Traefik 会使用覆盖文件中的事件路由。使用自有反向代理时，按部署指南添加两个流量接收入口。
-4. 合并校验 Compose 配置后就地重建 `netbird-server`、`netbird-events` 和 `dashboard`。用原账号登录，确认已有设备、策略和 Setup Key，再按需开启事件或审批。
+### Dashboard compatibility
+
+| Management server | What the companion Dashboard can use |
+| --- | --- |
+| Official Community Edition | Languages and the standard management features your server offers, such as peers, network policies, DNS, and audit events. Traffic events, event streaming, and peer approval require server support. |
+| Self-hosted event edition | Peer approval comes from this Server. Traffic events require the event service. HTTPS delivery also requires a webhook destination configured for the account. |
+| Official Enterprise Edition | The licensed features that the server exposes and that your account is authorized to use. |
+
+[Official Community and Enterprise comparison](https://docs.netbird.io/selfhosted/enterprise)
+
+### Upgrade an official self-hosted deployment
+
+An official combined deployment with `netbird-server` and `dashboard` can switch to the extension images in the original Compose project. The upstream baselines of this edition are Server `v0.85.0` and Dashboard `v2.101.0`. Migrate earlier split-container deployments to the combined layout first. For a newer live installation, use builds based on matching upstream versions. [Official combined-container migration guide](https://docs.netbird.io/selfhosted/migration/combined-container)
+
+1. Back up the original Compose files, configuration, identity provider settings, and Management data. Reuse the original project name, domain, and volumes.
+2. Download and load the Docker images from successful Actions runs in both repositories. Copy `compose.events.split.yaml` from the Server build's commit into the existing Compose directory.
+3. Set `NETBIRD_DOMAIN` to the current hostname in `.env`. For a new event service, generate `NB_SELFHOST_FLOW_SECRET` with `openssl rand -base64 32`. For a custom reverse proxy, add the two traffic ingestion routes from the deployment guide.
+4. Validate the overlay and recreate the services in place. Sign in with your existing account and verify peers, policies, and Setup Keys before enabling events or approval.
 
 ```sh
 docker compose -f docker-compose.yml -f compose.events.split.yaml config --quiet
 docker compose -f docker-compose.yml -f compose.events.split.yaml up -d --pull never netbird-server netbird-events dashboard
 ```
 
-[查看完整覆盖升级步骤、反向代理配置和回滚方式](SELFHOST.md#从官方自托管覆盖升级)
+[Full deployment and rollback guide in Simplified Chinese](SELFHOST.md#从官方自托管覆盖升级)
 
-### 上游同步与 Docker 打包
+### Upstream sync and Docker images
 
-GitHub Actions 每小时检查一次官方正式版。发现新版本会创建升级 PR，并验证构建、设备审批、流量上报及 Webhook。测试通过后，PR 等待仓库维护者审核。
+GitHub Actions checks official stable releases hourly. An upgrade pull request runs build, peer approval, traffic ingestion, and webhook checks. After they pass, a maintainer reviews and merges the pull request. [Upstream sync runs](https://github.com/starjoe/netbird-server/actions/workflows/selfhost-upstream.yml)
 
-[查看上游同步记录](https://github.com/starjoe/netbird-server/actions/workflows/selfhost-upstream.yml)
+Updates to `selfhost-traffic` package Server and the event service as Linux amd64 Docker images. Download and extract the archive from **Artifacts** on a successful run, then load both images with `docker load -i netbird-server-images-linux-amd64.tar.gz`. Artifacts are retained for 30 days. [Server image builds](https://github.com/starjoe/netbird-server/actions/workflows/selfhost-build.yml)
 
-`selfhost-traffic` 更新后自动编译 Server 和事件服务，并打包为 Linux amd64 Docker 镜像。打开成功运行的 **Artifacts**，下载并解压后，用 `docker load -i netbird-server-images-linux-amd64.tar.gz` 一次导入两个镜像。构建产物保留 30 天。[查看 Server 打包记录](https://github.com/starjoe/netbird-server/actions/workflows/selfhost-build.yml)
+## Upstream NetBird project
 
 <div align="center">
   <p align="center">
