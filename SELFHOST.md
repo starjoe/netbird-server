@@ -1,13 +1,13 @@
 # NetBird 自托管事件版
 
-这是面向单组织、单 Management 实例的独立社区衍生项目。此仓库包含 Server 和事件服务，基于 [NetBird v0.85.0](https://github.com/netbirdio/netbird/tree/v0.85.0)。管理界面位于配套的 [Dashboard 仓库](https://github.com/starjoe/netbird-selfhost-dashboard)，基于 [Dashboard v2.101.0](https://github.com/netbirdio/dashboard/tree/v2.101.0)。
+这是面向单组织、单 Management 实例的独立社区衍生项目。此仓库包含 Server 和事件服务，最初基于 NetBird v0.85.0。配套 Dashboard 最初基于 Dashboard v2.101.0。[NetBird v0.85.0](https://github.com/netbirdio/netbird/tree/v0.85.0)、[Dashboard v2.101.0](https://github.com/netbirdio/dashboard/tree/v2.101.0)、[配套 Dashboard 仓库](https://github.com/starjoe/netbird-dashboard)
 
 | 功能 | 用法 |
 | --- | --- |
 | 流量事件 | 在 **设置 → 网络资源** 开启。可指定设备组，可开启 Linux 内核流量计数。**流量事件** 支持搜索、日期、源、目的、协议、方向和事件类型筛选，设备详情也可以查看流量。 |
 | 事件推送 | 运维人员配置 HTTPS Webhook 后，在 **流量事件** 或 **审计事件** 页面开启。 |
 | 设备审批 | 在 **设置 → 身份验证** 开启。原有设备保留访问，之后通过 SSO 或 Setup Key 新注册的设备出现在 **设备** 列表中，获批前只连 Management。 |
-| 界面语言 | 在头像菜单中选择 **Language / 界面语言 → English / 简体中文**。浏览器会记住选择。网络资源、路由、访问策略、设备合规检查、DNS、分组、用户、注册密钥、反向代理和事件等常用页面支持中文。设备名、策略名和其他用户数据按原值显示。 |
+| 界面语言 | 在头像菜单中选择 **Language / 界面语言**。支持英文、简体中文、繁体中文、西班牙语、法语、德语、巴西葡萄牙语、日语和韩语。浏览器会记住选择。设备名、策略名和其他用户数据按原值显示。 |
 
 ## 服务与上游升级
 
@@ -23,19 +23,28 @@
 | Server | 构建 Management 和事件服务，验证客户端注册、设备审批、流量上报和 Webhook。 | 测试通过后由仓库维护者审核并合并。 |
 | Dashboard | 运行单元测试并构建静态页面。 | 检查通过且分支满足保护规则时自动合并。 |
 
-发生冲突时，升级 PR 会以草稿保留并报告失败。测试失败的 PR 同样会保留。处理冲突或修复测试后，在对应仓库的 **Actions → Sync official releases → Run workflow** 输入该 PR 编号重新测试。修好的草稿 PR 可转为待审核状态。如果当前版本已包含上游发行版，工作流会记录检查结果。同一仓库存在未处理的升级 PR 时，后续轮询会等待它处理完毕。
+发生冲突时，升级 PR 会以草稿保留并报告失败。测试失败的 PR 同样会保留。解决冲突后先将草稿标为待审核。然后在对应仓库的 **Actions → Sync official releases → Run workflow** 输入该 PR 编号重新测试。普通 PR 也可以用同样的方法触发合并前的检查。如果当前版本已包含上游发行版，工作流会记录检查结果。同一仓库存在未处理的升级 PR 时，后续轮询会等待它处理完毕。
+
+## 使用自动打包的镜像
+
+合并后，GitHub Actions 会自动编译并打包 Linux amd64 Docker 镜像。打开 Server 和 Dashboard 各自最新的成功打包运行，在 **Artifacts** 下载并解压归档。Server 归档包含 `netbird-server:selfhost-events-split` 和 `netbird-events:selfhost`，两个镜像来自同一份源码。Dashboard 自动升级后的构建产物在对应的上游同步运行中。 [Server 打包](https://github.com/starjoe/netbird-server/actions/workflows/selfhost-build.yml)、[Dashboard 打包](https://github.com/starjoe/netbird-dashboard/actions/workflows/selfhost-build.yml)、[Dashboard 上游同步](https://github.com/starjoe/netbird-dashboard/actions/workflows/selfhost-upstream.yml)
+
+```sh
+docker load -i netbird-server-images-linux-amd64.tar.gz
+docker load -i netbird-dashboard-linux-amd64.tar.gz
+```
 
 ## 从源码构建
 
 Dashboard 需要 Node.js 24，Docker 需要支持构建 Linux 容器。从同一个目录克隆两个仓库，再构建镜像。
 
 ```sh
-git clone https://github.com/starjoe/netbird-selfhost-server.git
-git clone https://github.com/starjoe/netbird-selfhost-dashboard.git
-docker build -f netbird-selfhost-server/combined/Dockerfile.multistage -t netbird-server:selfhost-events-split netbird-selfhost-server
-docker build -f netbird-selfhost-server/combined/Dockerfile.multistage --target events -t netbird-events:selfhost netbird-selfhost-server
-(cd netbird-selfhost-dashboard && npm ci && NEXT_PUBLIC_DASHBOARD_VERSION=v2.101.0-selfhost npm run build)
-docker build -f netbird-selfhost-dashboard/docker/Dockerfile -t netbird-dashboard:selfhost-events-i18n-zh-cn-v2 netbird-selfhost-dashboard
+git clone https://github.com/starjoe/netbird-server.git
+git clone https://github.com/starjoe/netbird-dashboard.git
+docker build -f netbird-server/combined/Dockerfile.multistage -t netbird-server:selfhost-events-split netbird-server
+docker build -f netbird-server/combined/Dockerfile.multistage --target events -t netbird-events:selfhost netbird-server
+(cd netbird-dashboard && npm ci && NEXT_PUBLIC_DASHBOARD_VERSION="selfhost-$(git rev-parse --short HEAD)" npm run build)
+docker build -f netbird-dashboard/docker/Dockerfile -t netbird-dashboard:selfhost-events-i18n-zh-cn-v2 netbird-dashboard
 ```
 
 ## 接入现有自托管环境
@@ -87,4 +96,4 @@ docker compose -f docker-compose.yml -f compose.events.split.yaml run --rm --no-
 
 ## 许可证
 
-上游版权声明和许可证随源码保留。Server 见 [LICENSE](LICENSE) 和各源码目录的许可证。Dashboard 见 [配套仓库的 LICENSE](https://github.com/starjoe/netbird-selfhost-dashboard/blob/selfhost-traffic/LICENSE)。
+上游版权声明和许可证随源码保留。[Server LICENSE](LICENSE)、[Dashboard LICENSE](https://github.com/starjoe/netbird-dashboard/blob/selfhost-traffic/LICENSE)

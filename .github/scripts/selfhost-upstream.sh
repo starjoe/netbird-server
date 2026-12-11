@@ -173,7 +173,7 @@ report() {
   metadata=$(pr_data "$PR_NUMBER")
   current_head=$(jq -er .head.sha <<< "$metadata")
   current_base=$(ref_sha)
-  if [[ $(jq -er .state <<< "$metadata") != open || $current_head != "$TESTED_SHA" ]]; then
+  if [[ $(jq -er .state <<< "$metadata") != open || $(jq -er .base.ref <<< "$metadata") != "$SYNC_BASE" || $current_head != "$TESTED_SHA" ]]; then
     echo "The pull request changed during testing. Its current head will need its own checks."
     return
   fi

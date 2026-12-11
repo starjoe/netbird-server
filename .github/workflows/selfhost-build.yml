@@ -1,0 +1,40 @@
+name: Build Server Docker images
+
+on:
+  push:
+    branches: [selfhost-traffic]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.repository_id == '1493072680' && github.ref_name == 'selfhost-traffic'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SERVER_IMAGE: netbird-server:selfhost-events-split
+      EVENTS_IMAGE: netbird-events:selfhost
+      ARCHIVE: netbird-server-images-linux-amd64.tar.gz
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Compile Server and event service into Docker images
+        run: |
+          set -o pipefail
+          revision=$(git rev-parse HEAD)
+          docker build --platform linux/amd64 --label "org.opencontainers.image.revision=$revision" \
+            -f combined/Dockerfile.multistage -t "$SERVER_IMAGE" .
+          docker build --platform linux/amd64 --label "org.opencontainers.image.revision=$revision" \
+            -f combined/Dockerfile.multistage --target events -t "$EVENTS_IMAGE" .
+          docker image save "$SERVER_IMAGE" "$EVENTS_IMAGE" | gzip -1 > "$RUNNER_TEMP/$ARCHIVE"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: netbird-server-images-linux-amd64-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/${{ env.ARCHIVE }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30

@@ -27,7 +27,7 @@ env:
 
 jobs:
   prepare:
-    if: github.repository == 'starjoe/netbird-selfhost-server' && github.ref_name == 'selfhost-traffic'
+    if: github.repository_id == '1493072680' && github.ref_name == 'selfhost-traffic'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

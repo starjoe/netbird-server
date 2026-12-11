@@ -1,12 +1,14 @@
 ## NetBird 自托管事件版
 
-这个社区衍生版本提供独立的流量事件服务、HTTPS Webhook 推送和设备审批。配套的 [Dashboard](https://github.com/starjoe/netbird-selfhost-dashboard) 支持简体中文。
+这个社区衍生版本提供独立的流量事件服务、HTTPS Webhook 推送和设备审批。配套 Dashboard 支持包括简体中文在内的 9 种界面语言。[Dashboard 仓库](https://github.com/starjoe/netbird-dashboard)
 
 [查看构建、部署与迁移说明](SELFHOST.md)
 
 GitHub Actions 每小时检查一次官方正式版。发现新版本会创建升级 PR，并验证构建、设备审批、流量上报及 Webhook。测试通过后，PR 等待仓库维护者审核。
 
-[查看上游同步记录](https://github.com/starjoe/netbird-selfhost-server/actions/workflows/selfhost-upstream.yml)
+[查看上游同步记录](https://github.com/starjoe/netbird-server/actions/workflows/selfhost-upstream.yml)
+
+`selfhost-traffic` 更新后自动编译 Server 和事件服务，并打包为 Linux amd64 Docker 镜像。打开成功运行的 **Artifacts**，下载并解压后，用 `docker load -i netbird-server-images-linux-amd64.tar.gz` 一次导入两个镜像。构建产物保留 30 天。[查看 Server 打包记录](https://github.com/starjoe/netbird-server/actions/workflows/selfhost-build.yml)
 
 <div align="center">
   <p align="center">
