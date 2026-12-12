@@ -1,63 +1,73 @@
-<img src="netstar.png" width="64" alt="">
+<img src="netstar.png" width="64" alt="NetStar">
 
-# NetStar Server
+# NetStar Server & Events
 
-[English](README.md) · **简体中文**
+**简体中文** · [English](README.md) · [发行版](https://github.com/starjoe/netstar-server/releases) · [部署、迁移和回滚](SELFHOST.md) · [控制台](https://github.com/starjoe/netstar-dashboard/blob/selfhost-traffic/README.zh-CN.md)
 
-## 自托管事件版
+NetStar 为自托管的 NetBird 网络增加新设备审批、流量查询和事件推送。starjoe 基于 [NetBird](https://github.com/netbirdio/netbird) 独立维护此分支。已有部署可以沿用官方客户端、原域名、登录方式和 Management 数据。
 
-NetStar 由 starjoe 基于 [NetBird](https://github.com/netbirdio/netbird) 独立维护。Server 与 Events 从同一份源码构建，兼容 NetBird 客户端。
+适用范围为**单组织、单 Management 实例**。Server 与 Events 必须来自同一次构建，运行在同一台主机上。发行版提供 Linux amd64 镜像。
 
-这个版本面向单组织自托管，提供流量事件查询、流量与审计事件的 HTTPS Webhook 推送，以及新注册设备审批。`netbird-server` 管理账户、设备注册和网络策略。独立的 `netbird-events` 服务接收、保存和推送事件。配套 Dashboard 支持 9 种界面语言。[Dashboard 中文 README](https://github.com/starjoe/netstar-dashboard/blob/selfhost-traffic/README.zh-CN.md)
+## 与 NetBird 社区自托管版的差异
 
-### Dashboard 兼容性
+| 场景 | 上游社区版 | NetStar 的变化 |
+| --- | --- | --- |
+| 设备入网 | 通过 SSO 或 Setup Key 注册，按策略访问资源 | 可增加人工审批。开启后新设备在获批前仅连接 Management，已有设备继续按原策略访问。 |
+| 排查连接 | 管理设备、网络和访问策略，查看管理审计记录 | 可按设备组开启客户端流量上报，按时间、源、目的、方向、协议和事件类型筛选，流量记录保留七天。 |
+| 对接日志平台 | 通过控制台或 API 查看审计事件 | 可分别开启审计和流量事件的 HTTPS Webhook，接收端按 `Idempotency-Key` 去重。 |
+| 部署与存储 | 合并式 `netbird-server` 配合控制台 | 增加独立 `netbird-events` 进程、事件卷和两条入口路由。控制台可单独替换。 |
 
-| 管理服务 | 配套 Dashboard 可使用的功能 |
-| --- | --- |
-| 官方社区版 | 多语言以及当前 Server 提供的设备、网络策略、DNS、审计事件等常规管理功能。流量事件、事件推送和设备审批需要服务端支持。 |
-| 自托管事件版 | 此仓库的 Server 提供设备审批。流量事件需要事件服务。HTTPS 推送还需要为当前账户配置 Webhook 目的地址。 |
-| 官方企业版 | 服务端已授权、已配置，且当前账户有权限使用的企业功能。 |
+上游仍负责官方客户端和协议的演进。NetStar 在 Management 内处理审批、下发采集配置并校验控制台请求。Events 接收客户端报告、写入 SQLite 并推送记录。两个进程通过 `events_data` 卷共享事件库和 Unix socket。Management 的主数据卷仅挂载给 Server。[服务端改动](management/server/selfhosted/) · [事件进程](management/cmd/events/) · [上游版本说明](https://docs.netbird.io/selfhosted/enterprise)
 
-[官方社区版与企业版对照](https://docs.netbird.io/selfhosted/enterprise)
+## 接入已有部署
 
-### 覆盖升级官方自托管部署
+首次安装请先按[官方自托管指南](https://docs.netbird.io/selfhosted/selfhosted-quickstart)建好合并式环境。以下命令在原 Compose 项目目录执行，要求已有 `docker-compose.yml`、服务 `netbird-server`、`dashboard` 和网络 `netbird`。自有反向代理、旧版分离部署和已有流量数据库请先看[迁移步骤](SELFHOST.md#从官方自托管覆盖升级)。
 
-使用官方合并式 `netbird-server` 和 `dashboard` 的单实例，可以在原 Compose 项目内换用扩展镜像。上游基线是 Server `v0.85.0` 和 Dashboard `v2.101.0`。旧的分容器部署先按官方指南迁移。现网版本较新时，使用同一上游版本的扩展构建。[官方合并容器迁移指南](https://docs.netbird.io/selfhosted/migration/combined-container)
+### 1. 下载并核验
 
-1. 在原部署目录备份 Compose 文件、配置、登录提供方配置和 Management 数据。保留原项目名、域名及数据卷。
-2. 从两个仓库成功的 Actions 运行下载镜像包并用 `docker load` 导入。将 Server 构建对应提交里的 `compose.events.split.yaml` 复制到原 Compose 目录。
-3. 在 `.env` 将 `NETBIRD_DOMAIN` 设为原域名。首次部署事件服务时，用 `openssl rand -base64 32` 生成 `NB_SELFHOST_FLOW_SECRET`。使用自有反向代理时，按部署指南添加两条流量接收路由。
-4. 校验覆盖文件并就地重建服务。使用原账号登录，确认现有设备、策略和注册密钥，再按需开启事件或审批。
+下例使用 GitHub CLI，示例组合为 Server `v0.85.1` 与 Dashboard `v2.101.0`。两个项目独立编号。升级时先核对现网版本，备份配置、Management 数据库和已有事件卷，记录原镜像摘要。将两个仓库的附件分别保存，避免同名源码和校验文件相互覆盖。
+
+```sh
+gh release download v0.85.1 -R starjoe/netstar-server -D server
+gh release download v2.101.0 -R starjoe/netstar-dashboard -D dashboard
+(cd server && sha256sum -c SHA256SUMS && docker load -i netbird-server-images-linux-amd64.tar.gz)
+(cd dashboard && sha256sum -c SHA256SUMS && docker load -i netbird-dashboard-linux-amd64.tar.gz)
+tar -xzf server/source.tar.gz --strip-components=1 --wildcards '*/compose.events.split.yaml'
+awk -F/ '/^Source / {print "NETSTAR_SERVER_REVISION=" $NF}' server/BUILD.txt
+```
+
+### 2. 配置与启动
+
+将上一步输出的 `NETSTAR_SERVER_REVISION` 写入 `.env`，用于指向运行版本的后端源码。`NETBIRD_DOMAIN` 填原域名。首次开通事件服务时用 `openssl rand -base64 32` 生成 `NB_SELFHOST_FLOW_SECRET`，升级时沿用原值。自有反向代理需把 `/flow.FlowService/`（h2c）和 `/ws-proxy/flow`（WebSocket）转发到 `netbird-events:8080`。[覆盖文件](compose.events.split.yaml) · [自有反向代理](SELFHOST.md#自有反向代理)
 
 ```sh
 docker compose -f docker-compose.yml -f compose.events.split.yaml config --quiet
 docker compose -f docker-compose.yml -f compose.events.split.yaml up -d --pull never netbird-server netbird-events dashboard
+docker compose -f docker-compose.yml -f compose.events.split.yaml ps
 ```
 
-[完整升级、代理配置与回滚指南](SELFHOST.md#从官方自托管覆盖升级)
+### 3. 验证功能
 
-### 上游同步与 Docker 镜像
+- 登录后先核对设备、策略和原有连接。在 **设置 → 身份验证** 启用审批，用测试设备注册，再到 **设备** 列表批准。
+- 在 **设置 → 网络资源** 启用流量事件，选择设备组。发起一次连接后，在 **流量事件** 或设备详情中查找记录。
+- 推送需要在 `.env` 中设置 `NB_SELFHOST_FLOW_WEBHOOK`（HTTPS）、`NB_SELFHOST_FLOW_WEBHOOK_ACCOUNT`（账户 ID）和可选的 `NB_SELFHOST_FLOW_WEBHOOK_TOKEN`。重新应用 Compose 配置后，分别在 **审计事件** 和 **流量事件** 开启推送。记录可能含用户标识、设备和网络地址，接收端独立设置保留期。
 
-上游稳定版合入经过审查的二开分支后，每小时的同步任务会用同名标签发布源码。每个版本列出二开提交、上游版本和注明日期的修改记录。[NetStar Server 发行版](https://github.com/starjoe/netstar-server/releases)
+回滚时先处理待审批设备，备份事件库并停掉扩展服务。恢复原配置和镜像，发生数据库迁移时一并恢复匹配的数据快照。[验证和回滚](SELFHOST.md#验证和回滚)
 
-GitHub Actions 每小时检查官方正式版。升级 PR 会验证构建、设备审批、流量上报和 Webhook。检查通过后由维护者审核合并。[上游同步记录](https://github.com/starjoe/netstar-server/actions/workflows/selfhost-upstream.yml)
+## 构建与版本跟踪
 
-`selfhost-traffic` 更新后自动编译 Server 和事件服务，并打包为 Linux amd64 Docker 镜像。打开成功运行的 **Artifacts**，下载并解压后，运行 `docker load -i netbird-server-images-linux-amd64.tar.gz` 一次导入两个镜像。构建产物保留 30 天。[Server 镜像构建记录](https://github.com/starjoe/netstar-server/actions/workflows/selfhost-build.yml)
+每小时检查 NetBird 最新稳定版。自动升级 PR 构建两个进程并验证注册、审批、上报和推送。必需测试通过且目标分支仍匹配时自动合并。冲突或测试失败会保留 PR，处理后可在 **Sync official releases** 输入编号重跑。新版本构建完成并校验附件后，以相同的上游版本号正式发布。[同步记录](https://github.com/starjoe/netstar-server/actions/workflows/selfhost-upstream.yml) · [源码构建](SELFHOST.md#从源码构建)
 
-### 许可与源码
+`BUILD.txt` 记录上游提交、NetStar 提交、构建链接和镜像摘要。`source.tar.gz` 包含两个进程的对应源码与构建脚本。镜像的 `-r<运行编号>.<次数>` 后缀区分同一基线上的不同构建。已发布标签固定于首次正式发布的提交。
 
-对于附有 `BUILD.txt` 的构建，核对镜像摘要，并在解压后执行 `sha256sum -c SHA256SUMS`。将 Server 源码链接中的 40 位提交号填入 Compose `.env` 的 `NETSTAR_SERVER_REVISION`。NetStar 控制台据此在 **源码与许可** 页面提供对应的后端源码。
+## 版权与许可
 
-仓库默认采用 [BSD-3-Clause](LICENSE)。[Combined](combined/LICENSE)、[Management 与 Events](management/LICENSE)、[Signal](signal/LICENSE)、[Relay](relay/LICENSE)、[Proxy](proxy/LICENSE) 和 [身份迁移工具](tools/idp-migrate/LICENSE) 适用 AGPLv3。保留适用的版权、许可条件、免责条款和注明日期的修改记录。分发二进制时附上对应源码和构建脚本，向远程用户显著提供运行版本的免费源码入口。
+NetBird GmbH 和[原作者](AUTHORS)保留上游版权。NetStar 由 starjoe 独立维护，使用自己的图标。NetBird 名称用于说明来源与兼容性。WireGuard® 及其标志归各自权利人所有。[WireGuard 商标政策](https://www.wireguard.com/trademark-policy/) · [注明日期的修改和第三方声明](NETSTAR-NOTICE.md)
 
-[各组件许可和源码交付说明](NETSTAR-NOTICE.md)
+| 适用范围 | 许可与交付要求 |
+| --- | --- |
+| 仓库默认 | [BSD-3-Clause](LICENSE)。保留版权、许可条件和免责声明。使用原作者或贡献者名义为产品背书需要事先获得书面许可。 |
+| [Combined](combined/LICENSE)、[Management 和 Events](management/LICENSE)、[Signal](signal/LICENSE)、[Relay](relay/LICENSE)、[Proxy](proxy/LICENSE)、[身份迁移工具](tools/idp-migrate/LICENSE) | AGPLv3。修改时保留声明并注明修改日期。分发二进制时提供完整对应源码与构建脚本。运行修改版时向所有远程用户显著提供免费源码入口。 |
+| `wireguard-go`、`wgctrl` 及其他依赖 | 上述两个 Go 模块采用 MIT。具体编入的依赖和版权文本见镜像内 `/licenses/`。 |
 
-## 上游 NetBird 项目
-
-NetBird 使用 WireGuard 连接设备，并提供集中式访问控制。客户端与 Management 服务同步设备和网络配置，通过 Signal 协商连接。无法建立直连时可以使用 Relay 中转。[NetBird 架构](https://docs.netbird.io/about-netbird/how-netbird-works#architecture)
-
-- 官方自托管安装、反向代理与身份提供方配置见 [NetBird 文档](https://docs.netbird.io/selfhosted/selfhosted-quickstart)。
-- 上游问题和建议可提交到 [NetBird Discussions](https://github.com/netbirdio/netbird/discussions)。安全漏洞通过[安全政策列出的私密渠道](https://github.com/netbirdio/netbird/security/policy)报告。
-- 源码和上游贡献规则见[官方仓库](https://github.com/netbirdio/netbird)和[贡献指南](CONTRIBUTING.md)。
-
-[各组件的许可](#许可与源码)以对应目录的 LICENSE 为准。WireGuard 及其标志是 Jason A. Donenfeld 的注册商标。[商标政策](https://www.wireguard.com/trademark-policy/)
+部署后在控制台 **源码与许可** 核对 Server 和 Dashboard 的源码链接。自行修改构建或接入外部登录时，请向用户提供实际运行版本的完整源码，包括本地修改。[许可全文和第 5、6、13 条](management/LICENSE)

@@ -33,6 +33,8 @@ user free access to the source of the running version under §13. For custom
 builds or an external sign-in provider, publish the matching source including
 local modifications and link it from the deployment.
 
+2026-12-12 · Reorganized the deployment and licensing guides. Stable releases now include the exact source, build record, notices, image archives and SHA-256 checksums.
+
 ## 中文说明
 
 NetStar 由 starjoe 基于 NetBird 独立维护。2026 年 12 月 12 日的修改涉及设备审批、
@@ -43,3 +45,4 @@ NetStar 由 starjoe 基于 NetBird 独立维护。2026 年 12 月 12 日的修�
 免责声明和注明日期的修改记录。提供二进制下载时一并提供完整对应源码和构建脚本。
 运行修改版时，应在显著位置向所有远程用户免费提供运行版本的对应源码。
 使用外部登录或自定义构建时，请在部署界面提供对应源码入口。
+2026 年 12 月 12 日更新部署与许可文档，正式发行版增加对应源码、构建记录、修改声明、镜像和校验文件。

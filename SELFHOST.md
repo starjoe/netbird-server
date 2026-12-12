@@ -1,48 +1,29 @@
-# NetStar 自托管事件版
+# NetStar 部署、迁移和回滚
 
-这是面向单组织、单 Management 实例的独立社区衍生项目。此仓库包含 Server 和事件服务，最初基于 NetBird v0.85.0。配套 Dashboard 最初基于 Dashboard v2.101.0。[NetBird v0.85.0](https://github.com/netbirdio/netbird/tree/v0.85.0)、[Dashboard v2.101.0](https://github.com/netbirdio/dashboard/tree/v2.101.0)、[配套 Dashboard 仓库](https://github.com/starjoe/netstar-dashboard)
-
-| 功能 | 用法 |
-| --- | --- |
-| 流量事件 | 在 **设置 → 网络资源** 开启。可指定设备组，可开启 Linux 内核流量计数。**流量事件** 支持搜索、日期、源、目的、协议、方向和事件类型筛选，设备详情也可以查看流量。 |
-| 事件推送 | 运维人员配置 HTTPS Webhook 后，在 **流量事件** 或 **审计事件** 页面开启。 |
-| 设备审批 | 在 **设置 → 身份验证** 开启。原有设备保留访问，之后通过 SSO 或 Setup Key 新注册的设备出现在 **设备** 列表中，获批前只连 Management。 |
-| 界面语言 | 在头像菜单中选择 **Language / 界面语言**。支持英文、简体中文、繁体中文、西班牙语、法语、德语、巴西葡萄牙语、日语和韩语。浏览器会记住选择。设备名、策略名和其他用户数据按原值显示。 |
-
-## 服务与上游升级
-
-`netbird-events` 独立接收官方客户端的流量报告、存储记录并向 Webhook 推送流量和审计事件。Management 下发官方客户端原生上报配置、保留注册审批和需要登录的 Dashboard API。事件进程使用共享卷内的 Unix socket 查询设备身份、审批状态和审计事件。两者共享事件 SQLite 文件，Management 数据卷只挂给 Management。
-
-官方客户端可直接使用。此版本的原生流量上报和设备审批需要配套的 Management 补丁。升级时在新版上游基线上合并该补丁，从同一份 Server 源码重建 Management 和事件镜像，并检查官方客户端注册、审批、上报以及 Dashboard 查询。两个后端镜像从同一源码版本构建，使用同一个事件卷部署到同一台机器。
-
-
-两个仓库各自保留官方提交历史。GitHub Actions 每小时查询对应上游的正式发行版。发现新版本时创建一个以 `selfhost-traffic` 为目标的升级 PR，并测试合并后的源码。
-
-| 仓库 | 检查 | 合并条件 |
-| --- | --- | --- |
-| Server | 构建 Management 和事件服务，验证客户端注册、设备审批、流量上报和 Webhook。 | 测试通过后由仓库维护者审核并合并。 |
-| Dashboard | 运行单元测试并构建静态页面。 | 检查通过且分支满足保护规则时自动合并。 |
-
-发生冲突时，升级 PR 会以草稿保留并报告失败。测试失败的 PR 同样会保留。解决冲突后先将草稿标为待审核。然后在对应仓库的 **Actions → Sync official releases → Run workflow** 输入该 PR 编号重新测试。普通 PR 也可以用同样的方法触发合并前的检查。如果当前版本已包含上游发行版，工作流会记录检查结果。同一仓库存在未处理的升级 PR 时，后续轮询会等待它处理完毕。
+适用于单组织、单 Management 实例。示例采用 Server [v0.85.1](https://github.com/starjoe/netstar-server/releases/tag/v0.85.1) 与 Dashboard [v2.101.0](https://github.com/starjoe/netstar-dashboard/releases/tag/v2.101.0)。服务器和事件进程运行在同一台主机，共享事件卷。原 Management 数据卷仅由 Server 使用。[功能差异及许可](README.zh-CN.md) · [控制台使用说明](https://github.com/starjoe/netstar-dashboard/blob/selfhost-traffic/README.zh-CN.md)
 
 ## 使用自动打包的镜像
 
-使用附有 `BUILD.txt` 的构建时，在两个解压目录中分别执行 `sha256sum -c SHA256SUMS`。将后端构建记录中 `Source` 链接末尾的 40 位提交号写入 Compose 目录的 `.env`，变量名为 `NETSTAR_SERVER_REVISION`。更新后从控制台的 **源码与许可** 页面下载并核对两个组件的对应源码。
-
-合并后，GitHub Actions 会自动编译并打包 Linux amd64 Docker 镜像。打开 Server 和 Dashboard 各自最新的成功打包运行，在 **Artifacts** 下载并解压归档。Server 归档包含 `netbird-server:selfhost-events-split` 和 `netbird-events:selfhost`，两个镜像来自同一份源码。Dashboard 自动升级后的构建产物在对应的上游同步运行中。 [Server 打包](https://github.com/starjoe/netstar-server/actions/workflows/selfhost-build.yml)、[Dashboard 打包](https://github.com/starjoe/netstar-dashboard/actions/workflows/selfhost-build.yml)、[Dashboard 上游同步](https://github.com/starjoe/netstar-dashboard/actions/workflows/selfhost-upstream.yml)
+从两个 Release 页面分别下载五个附件，或在原部署目录用以下命令下载和导入。每个仓库使用单独目录。Server 压缩包内有配套的 Server 和 Events 两个镜像。先备份已有的覆盖文件再提取新版本。
 
 ```sh
-docker load -i netbird-server-images-linux-amd64.tar.gz
-docker load -i netbird-dashboard-linux-amd64.tar.gz
+gh release download v0.85.1 -R starjoe/netstar-server -D server
+gh release download v2.101.0 -R starjoe/netstar-dashboard -D dashboard
+(cd server && sha256sum -c SHA256SUMS && docker load -i netbird-server-images-linux-amd64.tar.gz)
+(cd dashboard && sha256sum -c SHA256SUMS && docker load -i netbird-dashboard-linux-amd64.tar.gz)
+tar -xzf server/source.tar.gz --strip-components=1 --wildcards '*/compose.events.split.yaml'
+awk -F/ '/^Source / {print "NETSTAR_SERVER_REVISION=" $NF}' server/BUILD.txt
 ```
+
+把上一步输出的 `NETSTAR_SERVER_REVISION` 写入 Compose 目录的 `.env`，让控制台指向本次构建的后端源码。`BUILD.txt` 包含上游与二开提交、镜像标签和摘要。两个仓库分别跟进上游稳定版，升级 PR 在必需测试通过后自动合并，镜像构建及附件校验成功后正式发布。后续同号重建可在 GitHub Actions 查看，已发布版本的附件保持固定。
 
 ## 从源码构建
 
 Dashboard 需要 Node.js 24，Docker 需要支持构建 Linux 容器。从同一个目录克隆两个仓库，再构建镜像。
 
 ```sh
-git clone https://github.com/starjoe/netstar-server.git
-git clone https://github.com/starjoe/netstar-dashboard.git
+git clone -b v0.85.1 https://github.com/starjoe/netstar-server.git
+git clone -b v2.101.0 https://github.com/starjoe/netstar-dashboard.git
 mkdir -p dist
 git -C netstar-server archive --format=tar.gz -o ../dist/server-source.tar.gz HEAD
 git -C netstar-dashboard archive --format=tar.gz -o ../dist/dashboard-source.tar.gz HEAD
@@ -62,7 +43,7 @@ docker build -f netstar-dashboard/docker/Dockerfile -t netbird-dashboard:selfhos
 
 | 现有部署 | 切换方式 |
 | --- | --- |
-| 合并式部署，Server `v0.85.0`、Dashboard `v2.101.0` | 使用下方步骤覆盖镜像并新增事件服务。 |
+| 合并式部署，Server `v0.85.1`、Dashboard `v2.101.0` | 使用下方步骤覆盖镜像并新增事件服务。 |
 | 较旧的合并式部署 | 先按官方说明升级到扩展基线并验证，再切换镜像。 |
 | `management`、`signal` 和 `relay` 等各自运行的旧部署 | 先完成官方合并容器迁移，再按上方版本条件切换。 |
 | Server 或 Dashboard 高于扩展基线 | 等各自的对应上游版本合入扩展仓库，使用匹配版本的镜像。 |
@@ -71,8 +52,8 @@ docker build -f netstar-dashboard/docker/Dockerfile -t netbird-dashboard:selfhos
 
 ### 2. 准备镜像、覆盖文件和环境变量
 
-1. 备份原 `docker-compose.yml`、`config.yaml`、`dashboard.env`、`.env`（若存在）和自有反向代理配置。记录当前官方镜像的版本或摘要，并保留可供回滚的本地镜像。
-2. 按[自动打包的镜像](#使用自动打包的镜像)导入三个镜像。GitHub Actions 提供 Linux amd64 镜像，其他架构可从源码构建。Server 和事件镜像使用同一次打包的产物。
+1. 备份已有事件卷、`compose.events.split.yaml` 以及原 `docker-compose.yml`、`config.yaml`、`dashboard.env`、`.env`（若存在）和自有反向代理配置。记录当前官方镜像的版本或摘要，并保留可供回滚的本地镜像。
+2. 按[自动打包的镜像](#使用自动打包的镜像)导入三个镜像。Release 提供 Linux amd64 镜像，其他架构可从源码构建。Server 和事件镜像使用同一次打包的产物。
 3. 将同一 Server 构建提交中的 [`compose.events.split.yaml`](compose.events.split.yaml) 复制到 `docker-compose.yml` 同一目录。保留原文件，启动时把覆盖文件放在第二个 `-f`。这样会沿用原来的 Management 配置、存储和 Dashboard 登录环境。
 4. 在原目录 `.env` 中设置 `NETBIRD_DOMAIN` 为现有域名（例如 `netbird.example.com`），将 `openssl rand -base64 32` 的输出填入 `NB_SELFHOST_FLOW_SECRET`。已有事件版沿用原密钥。流量接收走不同域名或 HTTPS 端口时，设置客户端可访问的 `NB_SELFHOST_FLOW_URL`，并配置该地址的代理路由。
 5. 如需推送，在 `.env` 设置 `NB_SELFHOST_FLOW_WEBHOOK` 为 HTTPS 地址、`NB_SELFHOST_FLOW_WEBHOOK_ACCOUNT` 为目标账户 ID，可同时设置 `NB_SELFHOST_FLOW_WEBHOOK_TOKEN`。管理员可通过 `GET /api/accounts` 查询账户 ID。
