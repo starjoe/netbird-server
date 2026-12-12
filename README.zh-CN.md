@@ -21,7 +21,7 @@ NetStar 为自托管的 NetBird 网络增加新设备审批、流量查询和事
 
 ## 接入已有部署
 
-首次安装请先按[官方自托管指南](https://docs.netbird.io/selfhosted/quickstart)建好合并式环境。以下命令在原 Compose 项目目录执行，要求已有 `docker-compose.yml`、服务 `netbird-server`、`dashboard` 和网络 `netbird`。自有反向代理、旧版分离部署和已有流量数据库请先看[迁移步骤](SELFHOST.md#从官方自托管覆盖升级)。
+首次安装请先按[官方自托管指南](https://docs.netbird.io/selfhosted/selfhosted-quickstart)建好合并式环境。以下命令在原 Compose 项目目录执行，要求已有 `docker-compose.yml`、服务 `netbird-server`、`dashboard` 和网络 `netbird`。自有反向代理、旧版分离部署和已有流量数据库请先看[迁移步骤](SELFHOST.md#从官方自托管覆盖升级)。
 
 ### 1. 下载并核验
 

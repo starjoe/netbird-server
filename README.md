@@ -21,7 +21,7 @@ Management authorizes Dashboard requests, controls enrollment and configures rep
 
 ## Install on a combined deployment
 
-For a new network, start with the [self-hosting quickstart](https://docs.netbird.io/selfhosted/quickstart). Run the commands below in the original Compose project with `docker-compose.yml`, the `netbird-server` and `dashboard` services and the `netbird` network. Migrate legacy split deployments first. The [deployment guide](SELFHOST.md) covers existing event databases and custom proxies. [Official combined-container migration](https://docs.netbird.io/selfhosted/migration/combined-container)
+For a new network, start with the [self-hosting quickstart](https://docs.netbird.io/selfhosted/selfhosted-quickstart). Run the commands below in the original Compose project with `docker-compose.yml`, the `netbird-server` and `dashboard` services and the `netbird` network. Migrate legacy split deployments first. The [deployment guide](SELFHOST.md) covers existing event databases and custom proxies. [Official combined-container migration](https://docs.netbird.io/selfhosted/migration/combined-container)
 
 ### 1. Download and check the images
 
