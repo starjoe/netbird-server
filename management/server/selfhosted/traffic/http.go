@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/gorilla/mux"
+	log "github.com/sirupsen/logrus"
 
 	nbcontext "github.com/netbirdio/netbird/management/server/context"
 	"github.com/netbirdio/netbird/management/server/permissions"
@@ -91,12 +92,12 @@ func authorize(w http.ResponseWriter, r *http.Request, pm permissions.Manager, m
 	return auth.AccountId, true
 }
 
-func positive(q url.Values, key string, fallback, max int) (int, bool) {
+func positive(q url.Values, key string, fallback, maximum int) (int, bool) {
 	if q.Get(key) == "" {
 		return fallback, true
 	}
 	n, err := strconv.Atoi(q.Get(key))
-	return n, err == nil && n > 0 && n <= max
+	return n, err == nil && n > 0 && n <= maximum
 }
 
 func (s *Store) list(w http.ResponseWriter, r *http.Request, account string) {
@@ -151,19 +152,26 @@ func (s *Store) list(w http.ResponseWriter, r *http.Request, account string) {
  json_extract(body,'$.source.name') || ' ' || json_extract(body,'$.destination.name') || ' ' || json_extract(body,'$.policy.name') || ' ' || reporter),lower(?))>0`)
 		args = append(args, term)
 	}
-	where := " FROM events WHERE " + strings.Join(clauses, " AND ")
+	// Only fixed predicates enter the SQL text. Filter values are bound below.
+	where := "FROM events WHERE " + strings.Join(clauses, " AND ")
+	countQuery := "SELECT count(*) " + where
+	pageQuery := strings.Join([]string{"SELECT body", where, "ORDER BY window_end DESC,seq DESC LIMIT ? OFFSET ?"}, " ")
 	tx, err := s.db.BeginTx(r.Context(), &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		util.WriteErrorResponse("storage unavailable", 503, w)
 		return
 	}
-	defer tx.Rollback()
+	defer func() {
+		if err := tx.Rollback(); err != nil && !errors.Is(err, sql.ErrTxDone) {
+			log.WithError(err).Warn("Failed to close traffic read transaction")
+		}
+	}()
 	var total int
-	if err = tx.QueryRowContext(r.Context(), "SELECT count(*)"+where, args...).Scan(&total); err != nil {
+	if err = tx.QueryRowContext(r.Context(), countQuery, args...).Scan(&total); err != nil {
 		util.WriteErrorResponse("query failed", 500, w)
 		return
 	}
-	rows, err := tx.QueryContext(r.Context(), "SELECT body"+where+" ORDER BY window_end DESC,seq DESC LIMIT ? OFFSET ?", append(args, size, (page-1)*size)...)
+	rows, err := tx.QueryContext(r.Context(), pageQuery, append(args, size, (page-1)*size)...)
 	if err != nil {
 		util.WriteErrorResponse("query failed", 500, w)
 		return

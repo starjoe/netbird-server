@@ -9,6 +9,14 @@ RUN --mount=type=cache,target=/go/pkg/mod go mod download
 
 COPY . .
 
+ARG NETSTAR_VERSION
+ARG NETSTAR_REVISION
+RUN if [ -n "$NETSTAR_REVISION" ]; then \
+      echo "$NETSTAR_REVISION" | grep -Eq '^[a-f0-9]{40}$' && \
+      sed -i "s|tree/selfhost-traffic|archive/${NETSTAR_REVISION}.tar.gz|" idp/dex/web/templates/footer.html; \
+    fi && \
+    sed -i 's/\r$//' release_files/collect-licenses.sh
+
 # Build with version info from git (matching goreleaser ldflags).
 # BuildKit cache mounts persist the module + build caches across image builds,
 # so a source change recompiles incrementally instead of from scratch.
@@ -16,20 +24,27 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=1 GOOS=linux go build \
     -ldflags="-s -w \
-    -X github.com/netbirdio/netbird/version.version=$(git describe --tags --always --dirty 2>/dev/null || echo 'dev') \
+    -X github.com/netbirdio/netbird/version.version=${NETSTAR_VERSION:-$(git describe --tags --always --dirty 2>/dev/null || echo 'dev')} \
     -X main.commit=$(git rev-parse --short HEAD 2>/dev/null || echo 'unknown') \
     -X main.date=$(date -u +%Y-%m-%dT%H:%M:%SZ) \
     -X main.builtBy=docker" \
-    -o netbird-server ./combined
+    -o netbird-server ./combined && \
+    CGO_ENABLED=1 sh release_files/collect-licenses.sh -l combined/LICENSE /server-licenses ./combined "$(go env GOARCH)" && \
+    cp AUTHORS NETSTAR-NOTICE.md /server-licenses/
 
 FROM builder AS events-builder
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=1 GOOS=linux go build -ldflags="-s -w" -o netbird-events ./management/cmd/events
+    CGO_ENABLED=1 GOOS=linux go build -ldflags="-s -w" -o netbird-events ./management/cmd/events && \
+    CGO_ENABLED=1 sh release_files/collect-licenses.sh -l management/LICENSE /events-licenses ./management/cmd/events "$(go env GOARCH)" && \
+    cp AUTHORS NETSTAR-NOTICE.md /events-licenses/
 
 FROM ubuntu:24.04 AS events
 RUN apt update && apt install -y ca-certificates && rm -fr /var/cache/apt
 COPY --from=events-builder /app/netbird-events /go/bin/netbird-events
+COPY --from=events-builder /events-licenses/ /licenses/
+LABEL org.opencontainers.image.title="NetStar Events" \
+      org.opencontainers.image.source="https://github.com/starjoe/netstar-server"
 ENTRYPOINT ["/go/bin/netbird-events"]
 
 FROM ubuntu:24.04
@@ -37,3 +52,6 @@ RUN apt update && apt install -y ca-certificates && rm -fr /var/cache/apt
 ENTRYPOINT [ "/go/bin/netbird-server" ]
 CMD ["--config", "/etc/netbird/config.yaml"]
 COPY --from=builder /app/netbird-server /go/bin/netbird-server
+COPY --from=builder /server-licenses/ /licenses/
+LABEL org.opencontainers.image.title="NetStar Server" \
+      org.opencontainers.image.source="https://github.com/starjoe/netstar-server"

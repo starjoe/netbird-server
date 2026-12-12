@@ -68,7 +68,7 @@ func TestCombined(t *testing.T) {
 	require.NoError(t, os.WriteFile(configPath, []byte(config), 0600))
 	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
 	defer cancel()
-	t.Setenv(flowconfig.Secret, encoded)
+	t.Setenv(flowconfig.SigningKeyEnv, encoded)
 	t.Setenv(flowconfig.PublicURL, "https://netbird.test")
 	receiver, err := net.Listen("tcp4", "127.0.0.1:0")
 	require.NoError(t, err)

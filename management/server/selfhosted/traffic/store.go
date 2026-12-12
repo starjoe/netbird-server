@@ -22,7 +22,7 @@ import (
 const (
 	webhookURL     = "NB_SELFHOST_FLOW_WEBHOOK"
 	webhookAccount = "NB_SELFHOST_FLOW_WEBHOOK_ACCOUNT"
-	webhookToken   = "NB_SELFHOST_FLOW_WEBHOOK_TOKEN"
+	webhookAuthEnv = "NB_SELFHOST_FLOW_WEBHOOK_TOKEN"
 	retention      = 7 * 24 * time.Hour
 )
 
@@ -37,7 +37,7 @@ func (s *Store) Close() error {
 }
 
 func Open(dir string) (*Store, error) {
-	s := &Store{sink: os.Getenv(webhookURL), account: os.Getenv(webhookAccount), token: os.Getenv(webhookToken)}
+	s := &Store{sink: os.Getenv(webhookURL), account: os.Getenv(webhookAccount), token: os.Getenv(webhookAuthEnv)}
 	if s.sink != "" {
 		u, err := url.Parse(s.sink)
 		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || s.account == "" {

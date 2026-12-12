@@ -26,7 +26,6 @@ import (
 	"github.com/netbirdio/netbird/management/server/geolocation"
 	"github.com/netbirdio/netbird/management/server/groups"
 	"github.com/netbirdio/netbird/management/server/idp"
-	"github.com/netbirdio/netbird/management/server/integrations/extra_settings"
 	"github.com/netbirdio/netbird/management/server/networks"
 	"github.com/netbirdio/netbird/management/server/networks/resources"
 	"github.com/netbirdio/netbird/management/server/networks/routers"
@@ -75,7 +74,7 @@ func (s *BaseServer) UsersManager() users.Manager {
 
 func (s *BaseServer) SettingsManager() settings.Manager {
 	return Create(s, func() settings.Manager {
-		var extraSettingsManager extra_settings.Manager = integrations.NewManager(s.EventStore())
+		extraSettingsManager := integrations.NewManager(s.EventStore())
 		if flows := s.selfhostTraffic(); flows != nil {
 			extraSettingsManager = flows
 		}

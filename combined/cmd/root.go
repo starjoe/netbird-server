@@ -53,8 +53,8 @@ var (
 
 	rootCmd = &cobra.Command{
 		Use:   "combined",
-		Short: "Combined Netbird server (Management + Signal + Relay + STUN)",
-		Long: `Combined Netbird server for self-hosted deployments.
+		Short: "NetStar Server (Management + Signal + Relay + STUN)",
+		Long: `NetStar Server for self-hosted deployments, based on NetBird.
 
 All services (Management, Signal, Relay) are multiplexed on a single port.
 Optional STUN server runs on separate UDP ports.
@@ -192,7 +192,7 @@ func initializeConfig() error {
 	}
 	applyAccessLogStoreEnv(config.Server.AccessLogStore)
 
-	log.Infof("Starting combined NetBird server")
+	log.Infof("Starting NetStar Server")
 	logConfig(config)
 	logEnvVars()
 	return nil

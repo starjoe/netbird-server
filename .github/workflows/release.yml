@@ -287,7 +287,7 @@ jobs:
           username: ${{ secrets.DOCKER_USER }}
           password: ${{ secrets.DOCKER_TOKEN }}
       - name: Log in to the GitHub container registry
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        if: github.repository == 'netbirdio/netbird' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: docker/login-action@650006c6eb7dba73a995cc03b0b2d7f5ca915bee # v4.2.0
         with:
           registry: ghcr.io
@@ -301,6 +301,11 @@ jobs:
         env:
           GPG_RPM_PRIVATE_KEY: ${{ secrets.GPG_RPM_PRIVATE_KEY }}
         run: |
+          if [[ -z "$GPG_RPM_PRIVATE_KEY" && "$GITHUB_REF" != refs/tags/v* ]]; then
+            echo "Building an unsigned RPM snapshot."
+            exit 0
+          fi
+          : "${GPG_RPM_PRIVATE_KEY:?RPM signing key is required for a release}"
           echo "$GPG_RPM_PRIVATE_KEY" | base64 -d > /tmp/gpg-rpm-signing-key.asc
           echo "GPG_RPM_KEY_FILE=/tmp/gpg-rpm-signing-key.asc" >> $GITHUB_ENV
 
@@ -330,7 +335,7 @@ jobs:
           SKIP_PUBLISH: ${{ env.SKIP_PUBLISH }}
           SKIP_LATEST: ${{ env.SKIP_LATEST }}
           SKIP_DOCKER_PUSH: ${{ env.SKIP_DOCKER_PUSH }}
-      - name: Verify RPM signatures
+      - name: Verify RPM integrity and available signatures
         run: |
           docker run --rm -v $(pwd)/dist:/dist fedora:41 bash -c '
             dnf install -y -q rpm-sign curl >/dev/null 2>&1
@@ -349,8 +354,10 @@ jobs:
       - name: Tag and push images (amd64 only)
         id: tag_and_push_images
         if: |
-          (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
-          (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release-')))
+          github.repository == 'netbirdio/netbird' && (
+            (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
+            (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release-')))
+          )
         run: |
           set -euo pipefail
 
@@ -548,6 +555,11 @@ jobs:
         env:
           GPG_RPM_PRIVATE_KEY: ${{ secrets.GPG_RPM_PRIVATE_KEY }}
         run: |
+          if [[ -z "$GPG_RPM_PRIVATE_KEY" && "$GITHUB_REF" != refs/tags/v* ]]; then
+            echo "Building an unsigned RPM snapshot."
+            exit 0
+          fi
+          : "${GPG_RPM_PRIVATE_KEY:?RPM signing key is required for a release}"
           echo "$GPG_RPM_PRIVATE_KEY" | base64 -d > /tmp/gpg-rpm-signing-key.asc
           echo "GPG_RPM_KEY_FILE=/tmp/gpg-rpm-signing-key.asc" >> $GITHUB_ENV
 
@@ -608,7 +620,7 @@ jobs:
             objdump -T "$bin" | grep "GLIBC_$needed" || true
             exit 1
           fi
-      - name: Verify RPM signatures
+      - name: Verify RPM integrity and available signatures
         run: |
           docker run --rm -v $(pwd)/dist:/dist fedora:41 bash -c '
             dnf install -y -q rpm-sign curl >/dev/null 2>&1
@@ -710,6 +722,11 @@ jobs:
         env:
           GPG_RPM_PRIVATE_KEY: ${{ secrets.GPG_RPM_PRIVATE_KEY }}
         run: |
+          if [[ -z "$GPG_RPM_PRIVATE_KEY" && "$GITHUB_REF" != refs/tags/v* ]]; then
+            echo "Building an unsigned RPM snapshot."
+            exit 0
+          fi
+          : "${GPG_RPM_PRIVATE_KEY:?RPM signing key is required for a release}"
           echo "$GPG_RPM_PRIVATE_KEY" | base64 -d > /tmp/gpg-rpm-signing-key.asc
           echo "GPG_RPM_KEY_FILE=/tmp/gpg-rpm-signing-key.asc" >> $GITHUB_ENV
 
@@ -732,7 +749,7 @@ jobs:
           GPG_RPM_KEY_FILE: ${{ env.GPG_RPM_KEY_FILE }}
           NFPM_NETBIRD_UI_RPM_ARM64_PASSPHRASE: ${{ secrets.GPG_RPM_PASSPHRASE }}
           SKIP_PUBLISH: ${{ env.SKIP_PUBLISH }}
-      - name: Verify RPM signatures
+      - name: Verify RPM integrity and available signatures
         run: |
           docker run --rm -v $(pwd)/dist:/dist fedora:41 bash -c '
             dnf install -y -q rpm-sign curl >/dev/null 2>&1
@@ -833,6 +850,11 @@ jobs:
         env:
           GPG_RPM_PRIVATE_KEY: ${{ secrets.GPG_RPM_PRIVATE_KEY }}
         run: |
+          if [[ -z "$GPG_RPM_PRIVATE_KEY" && "$GITHUB_REF" != refs/tags/v* ]]; then
+            echo "Building an unsigned RPM snapshot."
+            exit 0
+          fi
+          : "${GPG_RPM_PRIVATE_KEY:?RPM signing key is required for a release}"
           echo "$GPG_RPM_PRIVATE_KEY" | base64 -d > /tmp/gpg-rpm-signing-key.asc
           echo "GPG_RPM_KEY_FILE=/tmp/gpg-rpm-signing-key.asc" >> $GITHUB_ENV
 
@@ -858,7 +880,7 @@ jobs:
           GPG_RPM_KEY_FILE: ${{ env.GPG_RPM_KEY_FILE }}
           NFPM_NETBIRD_UI_RPM_GTK3_PASSPHRASE: ${{ secrets.GPG_RPM_PASSPHRASE }}
           SKIP_PUBLISH: ${{ env.SKIP_PUBLISH }}
-      - name: Verify RPM signatures
+      - name: Verify RPM integrity and available signatures
         run: |
           docker run --rm -v $(pwd)/dist:/dist fedora:41 bash -c '
             dnf install -y -q rpm-sign curl >/dev/null 2>&1

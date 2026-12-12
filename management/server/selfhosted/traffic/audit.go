@@ -2,6 +2,7 @@ package traffic
 
 import (
 	"context"
+	"database/sql"
 	"time"
 
 	"github.com/netbirdio/netbird/management/server/activity"
@@ -53,7 +54,7 @@ func (a *auditDelivery) PendingDelivery(ctx context.Context, account string, sin
 			return a.pending[0], nil
 		}
 		if earliest || len(events) < auditPageSize {
-			return nil, nil
+			return nil, sql.ErrNoRows
 		}
 	}
 }
