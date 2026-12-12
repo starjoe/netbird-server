@@ -5,8 +5,8 @@ NetBird GmbH and the upstream contributors retain their copyrights.
 The upstream marks identify the original project and compatible clients.
 
 2026-12-12 · Changes include peer approval, traffic ingestion and storage,
-event webhooks, the separate Events process, NetStar sign-in, and versioned
-image packaging. See the source tree and its history for the changes in each build.
+event webhooks, the separate Events process, NetStar sign-in, concurrent
+registration fixes, and versioned image packaging. See the source tree and its history for the changes in each build.
 
 | Scope | Terms |
 | --- | --- |
@@ -36,7 +36,7 @@ local modifications and link it from the deployment.
 ## 中文说明
 
 NetStar 由 starjoe 基于 NetBird 独立维护。2026 年 12 月 12 日的修改涉及设备审批、
-流量采集与存储、事件推送、独立事件进程、登录界面、事件查询与投递、构建检查及镜像打包。
+并发设备注册、流量采集与存储、事件推送、独立事件进程、登录界面、构建检查及镜像打包。
 仓库默认适用 BSD-3-Clause。上表所列服务目录和基于 Management 的 Events
 适用 AGPLv3。`go.mod` 中的 WireGuard Go 实现和 `wgctrl` 控制库各采用 MIT，
 具体镜像包含的模块以随附清单为准。分发时请保留版权、许可条件、
