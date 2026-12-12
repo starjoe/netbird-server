@@ -21,7 +21,8 @@ refresh_images() {
   current=${body#*"$begin"}
   current=${current%%"$end"*}
   [[ $current != $'\n'"$images"$'\n' ]] || return 0
-  gh api --method PATCH "$api/releases/$id" --silent \
+  # GitHub can reset a draft to an untagged placeholder on a body-only edit.
+  gh api --method PATCH "$api/releases/$id" --silent -f tag_name="$tag" \
     -f body="${body%%"$begin"*}$begin"$'\n'"$images"$'\n'"$end${body#*"$end"}"
 }
 
@@ -60,7 +61,7 @@ fi
 
 if [[ -n $existing ]]; then
   refresh_images
-  gh api --method PATCH "$api/releases/$id" -F draft=false --silent
+  gh api --method PATCH "$api/releases/$id" -f tag_name="$tag" -F draft=false --silent
   exit 0
 fi
 
@@ -81,6 +82,6 @@ $end
 
 $marker
 EOF
-args=(--repo "$GITHUB_REPOSITORY" --target "$revision" --title "$tag · NetStar Server" --notes-file "$notes")
+args=(--repo "$GITHUB_REPOSITORY" --target "$revision" --title "$tag · NetStar Server & Events" --notes-file "$notes")
 if [[ $mode == draft ]]; then args+=(--draft); else args+=(--verify-tag); fi
 gh release create "$tag" "${args[@]}"

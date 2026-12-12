@@ -17,7 +17,7 @@ env:
   flags: ""
   SKIP_PUBLISH: "true"
   SKIP_LATEST: "true"
-  SKIP_DOCKER_PUSH: "false"
+  SKIP_DOCKER_PUSH: ${{ github.repository == 'netbirdio/netbird' && 'false' || 'true' }}
   # GoReleaser otherwise picks its own tag among those on HEAD, so a release
   # tag sharing a commit with an rc tag would be built and published as the rc.
   GORELEASER_CURRENT_TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}
@@ -191,7 +191,7 @@ jobs:
           retention-days: 30
 
   release:
-    runs-on: ubuntu-24.04-8-core
+    runs-on: ${{ github.repository == 'netbirdio/netbird' && 'ubuntu-24.04-8-core' || 'ubuntu-24.04' }}
     outputs:
       release_artifact_url: ${{ steps.upload_release.outputs.artifact-url }}
       linux_packages_artifact_url: ${{ steps.upload_linux_packages.outputs.artifact-url }}
@@ -224,10 +224,6 @@ jobs:
           else
             echo "x-${{ github.repository }}" 
             echo "x-${{ steps.semver_parser.outputs.prerelease }}"
-          fi
-          
-          if [[ "x-${{ github.repository }}" != "x-netbirdio/netbird" ]]; then
-            echo "SKIP_DOCKER_PUSH=true" >> $GITHUB_ENV
           fi
 
       # The Docker latest tags and the Homebrew formula are gated on
@@ -281,7 +277,7 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@d7f5e7f509e45cec5c76c4d5afdd7de93d0b3df5 #v4.1.0
       - name: Login to Docker hub
-        if: github.event_name != 'pull_request'
+        if: github.repository == 'netbirdio/netbird' && github.event_name != 'pull_request'
         uses: docker/login-action@650006c6eb7dba73a995cc03b0b2d7f5ca915bee # v4.2.0
         with:
           username: ${{ secrets.DOCKER_USER }}
@@ -1220,7 +1216,7 @@ jobs:
   trigger_signer:
     runs-on: ubuntu-latest
     needs: [release, release_ui, release_ui_linux_arm64, release_ui_gtk3, release_ui_darwin, test_windows_installer]
-    if: startsWith(github.ref, 'refs/tags/')
+    if: github.repository == 'netbirdio/netbird' && startsWith(github.ref, 'refs/tags/')
     steps:
       - name: Trigger binaries sign pipelines
         uses: benc-uk/workflow-dispatch@31e2b3319479a63f0ab15bf800eff9e913504e26 # v1.3.2
