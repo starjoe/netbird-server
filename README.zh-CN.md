@@ -4,6 +4,8 @@
 
 ## 自托管事件版
 
+本分支由 starjoe 独立维护。NetBird GmbH 维护上游项目。
+
 这个版本面向单组织自托管，提供流量事件查询、流量与审计事件的 HTTPS Webhook 推送，以及新注册设备审批。`netbird-server` 管理账户、设备注册和网络策略。独立的 `netbird-events` 服务接收、保存和推送事件。配套 Dashboard 支持 9 种界面语言。[Dashboard 中文 README](https://github.com/starjoe/netbird-dashboard/blob/selfhost-traffic/README.zh-CN.md)
 
 ### Dashboard 兼容性
@@ -33,6 +35,8 @@ docker compose -f docker-compose.yml -f compose.events.split.yaml up -d --pull n
 [完整升级、代理配置与回滚指南](SELFHOST.md#从官方自托管覆盖升级)
 
 ### 上游同步与 Docker 镜像
+
+上游稳定版合入经过审查的二开分支后，每小时的同步任务会用同名标签发布源码。每个版本都列出二开源码提交、上游发布页和修改记录。[二开 Releases](https://github.com/starjoe/netbird-server/releases)
 
 GitHub Actions 每小时检查官方正式版。升级 PR 会验证构建、设备审批、流量上报和 Webhook。检查通过后由维护者审核合并。[上游同步记录](https://github.com/starjoe/netbird-server/actions/workflows/selfhost-upstream.yml)
 

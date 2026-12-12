@@ -4,6 +4,8 @@
 
 ## Self-hosted event edition
 
+This fork is independently maintained by starjoe. NetBird GmbH maintains the upstream project.
+
 This edition adds traffic event queries, HTTPS webhooks for traffic and audit events, and approval for newly registered peers to a single-organization deployment. `netbird-server` manages accounts, peer enrollment, and network policies. The separate `netbird-events` service receives, stores, and delivers events. The companion Dashboard supports nine interface languages. [Dashboard README](https://github.com/starjoe/netbird-dashboard/blob/selfhost-traffic/README.md)
 
 ### Dashboard compatibility
@@ -33,6 +35,8 @@ docker compose -f docker-compose.yml -f compose.events.split.yaml up -d --pull n
 [Full deployment and rollback guide in Simplified Chinese](SELFHOST.md#从官方自托管覆盖升级)
 
 ### Upstream sync and Docker images
+
+After a stable upstream version reaches the reviewed fork branch, the hourly sync publishes a source release with the same tag. Each release links to its exact fork source, upstream release and changes. [Fork releases](https://github.com/starjoe/netbird-server/releases)
 
 GitHub Actions checks official stable releases hourly. An upgrade pull request runs build, peer approval, traffic ingestion, and webhook checks. After they pass, a maintainer reviews and merges the pull request. [Upstream sync runs](https://github.com/starjoe/netbird-server/actions/workflows/selfhost-upstream.yml)
 
