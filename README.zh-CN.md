@@ -1,10 +1,14 @@
-# NetBird Server
+<img src="netstar.png" width="64" alt="">
+
+# NetStar Server
 
 [English](README.md) · **简体中文**
 
 ## 自托管事件版
 
-这个版本面向单组织自托管，提供流量事件查询、流量与审计事件的 HTTPS Webhook 推送，以及新注册设备审批。`netbird-server` 管理账户、设备注册和网络策略。独立的 `netbird-events` 服务接收、保存和推送事件。配套 Dashboard 支持 9 种界面语言。[Dashboard 中文 README](https://github.com/starjoe/netbird-dashboard/blob/selfhost-traffic/README.zh-CN.md)
+NetStar 由 starjoe 基于 [NetBird](https://github.com/netbirdio/netbird) 独立维护。Server 与 Events 从同一份源码构建，兼容 NetBird 客户端。
+
+这个版本面向单组织自托管，提供流量事件查询、流量与审计事件的 HTTPS Webhook 推送，以及新注册设备审批。`netbird-server` 管理账户、设备注册和网络策略。独立的 `netbird-events` 服务接收、保存和推送事件。配套 Dashboard 支持 9 种界面语言。[Dashboard 中文 README](https://github.com/starjoe/netstar-dashboard/blob/selfhost-traffic/README.zh-CN.md)
 
 ### Dashboard 兼容性
 
@@ -34,9 +38,19 @@ docker compose -f docker-compose.yml -f compose.events.split.yaml up -d --pull n
 
 ### 上游同步与 Docker 镜像
 
-GitHub Actions 每小时检查官方正式版。升级 PR 会验证构建、设备审批、流量上报和 Webhook。检查通过后由维护者审核合并。[上游同步记录](https://github.com/starjoe/netbird-server/actions/workflows/selfhost-upstream.yml)
+上游稳定版合入经过审查的二开分支后，每小时的同步任务会用同名标签发布源码。每个版本列出二开提交、上游版本和注明日期的修改记录。[NetStar Server 发行版](https://github.com/starjoe/netstar-server/releases)
 
-`selfhost-traffic` 更新后自动编译 Server 和事件服务，并打包为 Linux amd64 Docker 镜像。打开成功运行的 **Artifacts**，下载并解压后，运行 `docker load -i netbird-server-images-linux-amd64.tar.gz` 一次导入两个镜像。构建产物保留 30 天。[Server 镜像构建记录](https://github.com/starjoe/netbird-server/actions/workflows/selfhost-build.yml)
+GitHub Actions 每小时检查官方正式版。升级 PR 会验证构建、设备审批、流量上报和 Webhook。检查通过后由维护者审核合并。[上游同步记录](https://github.com/starjoe/netstar-server/actions/workflows/selfhost-upstream.yml)
+
+`selfhost-traffic` 更新后自动编译 Server 和事件服务，并打包为 Linux amd64 Docker 镜像。打开成功运行的 **Artifacts**，下载并解压后，运行 `docker load -i netbird-server-images-linux-amd64.tar.gz` 一次导入两个镜像。构建产物保留 30 天。[Server 镜像构建记录](https://github.com/starjoe/netstar-server/actions/workflows/selfhost-build.yml)
+
+### 许可与源码
+
+对于附有 `BUILD.txt` 的构建，核对镜像摘要，并在解压后执行 `sha256sum -c SHA256SUMS`。将 Server 源码链接中的 40 位提交号填入 Compose `.env` 的 `NETSTAR_SERVER_REVISION`。NetStar 控制台据此在 **源码与许可** 页面提供对应的后端源码。
+
+仓库默认采用 [BSD-3-Clause](LICENSE)。[Combined](combined/LICENSE)、[Management 与 Events](management/LICENSE)、[Signal](signal/LICENSE)、[Relay](relay/LICENSE)、[Proxy](proxy/LICENSE) 和 [身份迁移工具](tools/idp-migrate/LICENSE) 适用 AGPLv3。保留适用的版权、许可条件、免责条款和注明日期的修改记录。分发二进制时附上对应源码和构建脚本，向远程用户显著提供运行版本的免费源码入口。
+
+[各组件许可和源码交付说明](NETSTAR-NOTICE.md)
 
 ## 上游 NetBird 项目
 
@@ -46,4 +60,4 @@ NetBird 使用 WireGuard 连接设备，并提供集中式访问控制。客户�
 - 上游问题和建议可提交到 [NetBird Discussions](https://github.com/netbirdio/netbird/discussions)。安全漏洞通过[安全政策列出的私密渠道](https://github.com/netbirdio/netbird/security/policy)报告。
 - 源码和上游贡献规则见[官方仓库](https://github.com/netbirdio/netbird)和[贡献指南](CONTRIBUTING.md)。
 
-本仓库使用 [BSD-3-Clause](LICENSE) 许可。`management/`、`signal/` 和 `relay/` 适用其各自目录内的 AGPLv3 许可证。WireGuard 及其标志是 Jason A. Donenfeld 的注册商标。[商标政策](https://www.wireguard.com/trademark-policy/)
+[各组件的许可](#许可与源码)以对应目录的 LICENSE 为准。WireGuard 及其标志是 Jason A. Donenfeld 的注册商标。[商标政策](https://www.wireguard.com/trademark-policy/)
