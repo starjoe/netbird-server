@@ -55,9 +55,6 @@ discover() {
   relation=$(gh api "repos/$GITHUB_REPOSITORY/compare/$release_sha...$base" --jq .status 2>/dev/null) || relation=
   if [[ $relation == ahead || $relation == identical ]]; then
     echo "The working branch already includes $tag."
-    if [[ $relation == ahead ]]; then
-      bash .github/scripts/selfhost-release.sh publish "$tag" "$release_sha" "$base"
-    fi
     return
   fi
   output tag "$tag"
@@ -170,7 +167,7 @@ prepare() {
 }
 
 report() {
-  local metadata current_head current_base
+  local metadata current_head current_base merged_sha
   validate_sha "$TESTED_SHA"
   validate_sha "$TESTED_BASE"
   metadata=$(pr_data "$PR_NUMBER")
@@ -190,7 +187,10 @@ report() {
   fi
   status "$TESTED_SHA" success "Compatibility tests passed."
   if [[ $SYNC_AUTO_MERGE == true && $MAY_MERGE == true && $(jq -r .draft <<< "$metadata") == false ]]; then
-    gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --auto --merge --match-head-commit "$TESTED_SHA"
+    merged_sha=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/merge" --method PUT \
+      -f merge_method=merge -f sha="$TESTED_SHA" --jq 'select(.merged) | .sha')
+    validate_sha "$merged_sha"
+    output merged_sha "$merged_sha"
   fi
 }
 

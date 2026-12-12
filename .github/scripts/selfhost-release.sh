@@ -1,87 +1,101 @@
 #!/usr/bin/env bash
-# Called by the default branch after the upstream comparison succeeds.
+# Publish only the bundle built from the protected branch in this run.
 set -euo pipefail
 
-mode=$1 tag=$2 upstream=$3 revision=$4
-[[ $mode == draft || $mode == publish ]]
-[[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && $upstream =~ ^[0-9a-f]{40}$ && $revision =~ ^[0-9a-f]{40}$ ]]
 api="repos/$GITHUB_REPOSITORY"
 site="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
-marker="<!-- selfhost-release $UPSTREAM_REPOSITORY $upstream -->"
-begin="<!-- netstar-images -->"
-end="<!-- /netstar-images -->"
+revision=$(git rev-parse HEAD)
+[[ $revision == "$BUILD_REVISION" ]]
+[[ $BUILD_TAG =~ ^(v[0-9]+\.[0-9]+\.[0-9]+)-r([0-9]+)\.[0-9]+$ ]]
+tag=${BASH_REMATCH[1]}
+[[ ${BASH_REMATCH[2]} == "$GITHUB_RUN_ID" ]]
 
-# A scheduled check can run before the matching image build has finished.
-refresh_images() {
-  local body images current
-  body=$(gh api "$api/releases/$id" --jq '.body // ""')
-  [[ $body == *"$marker"* && $body == *"$begin"*"$end"* ]] || return 0
-  images=$(bash .github/scripts/netstar-images.sh "$tag" "$target") || return 0
-  [[ -n $images ]] || return 0
-  current=${body#*"$begin"}
-  current=${current%%"$end"*}
-  [[ $current != $'\n'"$images"$'\n' ]] || return 0
-  # GitHub can reset a draft to an untagged placeholder on a body-only edit.
-  gh api --method PATCH "$api/releases/$id" --silent -f tag_name="$tag" \
-    -f body="${body%%"$begin"*}$begin"$'\n'"$images"$'\n'"$end${body#*"$end"}"
-}
-
-# Listing releases with the repository token includes unpublished drafts.
+# All subsequent builds of the same upstream version stay in Actions.
 existing=$(gh api --paginate "$api/releases?per_page=100" \
-  --jq ".[] | select(.tag_name == \"$tag\") | [.id, .draft, .target_commitish, (.body // \"\" | contains(\"$marker\"))] | @tsv")
+  --jq ".[] | select(.tag_name == \"$tag\") | [.id,.draft] | @tsv")
 if [[ -n $existing ]]; then
   [[ $existing != *$'\n'* ]] || { echo "::error::Multiple releases use $tag."; exit 1; }
-  read -r id draft target managed <<< "$existing"
-  [[ $managed == true ]] || exit 0
-  if [[ $draft == false || $mode == draft ]]; then
-    if [[ $target =~ ^[0-9a-f]{40}$ ]]; then refresh_images; fi
+  read -r id draft <<< "$existing"
+  if [[ $draft == false ]]; then
+    echo "$tag is already published. Keeping its tag, notes and assets."
     exit 0
   fi
-  # A staged release stays pinned if the branch has gained more commits.
-  [[ $target =~ ^[0-9a-f]{40}$ ]]
-  included=$(gh api "$api/compare/$target...$revision" --jq .status)
-  [[ $included == identical || $included == ahead ]]
-  revision=$target
 fi
 
-# The named upstream tag must be in the fork's history with downstream changes.
-[[ $(gh api "$api/compare/$upstream...$revision" --jq .status) == ahead ]]
-tag_ref=$(gh api "$api/git/matching-refs/tags/$tag" \
-  --jq ".[] | select(.ref == \"refs/tags/$tag\") | .ref")
-if [[ -n $tag_ref ]]; then
-  tagged=$(gh api "$api/commits/$tag_ref" --jq .sha)
-  if [[ $tagged != "$revision" ]]; then
-    echo "::error::Tag $tag already points to $tagged. Expected fork commit $revision."
-    exit 1
-  fi
-elif [[ $mode == publish ]]; then
-  # Reserve the ref atomically so a concurrent tag cannot change the source.
-  gh api --method POST "$api/git/refs" -f ref="refs/tags/$tag" -f sha="$revision" --silent
-fi
-
-if [[ -n $existing ]]; then
-  refresh_images
-  gh api --method PATCH "$api/releases/$id" -f tag_name="$tag" -F draft=false --silent
+latest=$(gh api "repos/$UPSTREAM_REPOSITORY/releases/latest" --jq .tag_name)
+if [[ $tag != "$latest" ]]; then
+  echo "The latest upstream release is $latest. Skipping $tag."
   exit 0
 fi
+upstream=$(gh api "repos/$UPSTREAM_REPOSITORY/commits/$tag" --jq .sha)
+[[ $upstream =~ ^[0-9a-f]{40}$ && $revision != "$upstream" ]]
+[[ $(gh api "$api/compare/$upstream...$revision" --jq .status) == ahead ]]
+marker="<!-- selfhost-release $UPSTREAM_REPOSITORY $upstream -->"
+if [[ -n $existing ]]; then
+  body=$(gh api "$api/releases/$id" --jq '.body // ""')
+  [[ $body == *"$marker"* ]] || { echo "::error::Unmanaged draft for $tag."; exit 1; }
+fi
 
-notes=$(mktemp)
-trap 'rm -f "$notes"' EXIT
-images=$(bash .github/scripts/netstar-images.sh "$tag" "$revision") || images=
+bundle="$RUNNER_TEMP/release"
+gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$ARTIFACT" --dir "$bundle"
+files=("$ARCHIVE" source.tar.gz BUILD.txt NETSTAR-NOTICE.md SHA256SUMS)
+(
+  cd "$bundle"
+  sha256sum -c SHA256SUMS
+  [[ $(git get-tar-commit-id < <(gzip -dc source.tar.gz)) == "$revision" ]]
+  grep -Fxq "NetStar $BUILD_TAG" BUILD.txt
+  grep -Fxq "Upstream $UPSTREAM_REPOSITORY $tag $upstream" BUILD.txt
+  grep -Fxq "Source $site/tree/$revision" BUILD.txt
+)
+images=$(bash .github/scripts/netstar-images.sh "$bundle/BUILD.txt" "$BUILD_TAG")
+notes="$RUNNER_TEMP/release-notes.md"
 cat > "$notes" <<EOF
-NetStar Server and Events are independently maintained by $GITHUB_REPOSITORY_OWNER and based on NetBird $tag.
+NetStar Server and Events are independently maintained by $GITHUB_REPOSITORY_OWNER, based on NetBird $tag. This release pairs the management server with a separate service for traffic records and HTTPS delivery of traffic and audit events.
 
-- [Upstream release]($GITHUB_SERVER_URL/$UPSTREAM_REPOSITORY/releases/tag/$tag) at \`$upstream\`
-- [Fork source and build instructions]($site/tree/$revision) at \`$revision\`
-- [Download the fork source]($site/archive/$revision.tar.gz) · [Dated changes from upstream]($site/compare/$upstream...$revision)
-- [Management and Events AGPLv3]($site/blob/$revision/management/LICENSE) · [Combined AGPLv3]($site/blob/$revision/combined/LICENSE) · [BSD-3-Clause]($site/blob/$revision/LICENSE) · [Component notices]($site/blob/$revision/NETSTAR-NOTICE.md)
-- [Image builds]($site/actions/workflows/selfhost-build.yml) include the source, image digests in BUILD.txt and file checksums in SHA256SUMS.
-$begin
+基于 NetBird $tag 的独立维护版。支持新设备审批、七天流量记录与审计及流量事件推送。Server 和 Events 请使用本次构建的配套镜像。
+
+- [中文使用说明]($site/blob/$revision/README.zh-CN.md) · [Installation and upgrade]($site/blob/$revision/README.md)
+- [Upstream $tag]($GITHUB_SERVER_URL/$UPSTREAM_REPOSITORY/releases/tag/$tag) · \`$upstream\`
+- [NetStar source]($site/tree/$revision) · \`$revision\` · [Changes from upstream]($site/compare/$upstream...$revision)
+- [Management and Events AGPLv3]($site/blob/$revision/management/LICENSE) · [Combined AGPLv3]($site/blob/$revision/combined/LICENSE) · [BSD-3-Clause]($site/blob/$revision/LICENSE) · [Copyright and modification notices]($site/blob/$revision/NETSTAR-NOTICE.md)
+
+### Linux amd64
+
+Download the five attached files into one directory. Run \`sha256sum -c SHA256SUMS\` before \`docker load -i $ARCHIVE\`. The matching source and build scripts are in \`source.tar.gz\`.
+
+将下方五个附件放在同一目录，先校验再导入镜像。构建记录与镜像摘要见 \`BUILD.txt\`，对应源码和构建脚本见 \`source.tar.gz\`。
+
+<!-- netstar-images -->
 $images
-$end
+<!-- /netstar-images -->
 
 $marker
 EOF
-args=(--repo "$GITHUB_REPOSITORY" --target "$revision" --title "$tag · NetStar Server & Events" --notes-file "$notes")
-if [[ $mode == draft ]]; then args+=(--draft); else args+=(--verify-tag); fi
-gh release create "$tag" "${args[@]}"
+
+# Stage all assets on a managed draft. A failed upload can safely be retried.
+[[ $(gh api "$api/git/ref/heads/selfhost-traffic" --jq .object.sha) == "$revision" ]]
+fields=(-f tag_name="$tag" -f target_commitish="$revision" -f name="$tag · NetStar Server & Events"
+  -F draft=true -F prerelease=false -F body="@$notes")
+if [[ -z $existing ]]; then
+  id=$(gh api --method POST "$api/releases" "${fields[@]}" --jq .id)
+else
+  gh api --method PATCH "$api/releases/$id" "${fields[@]}" --silent
+fi
+(
+  cd "$bundle"
+  gh release upload "$tag" "${files[@]}" --clobber --repo "$GITHUB_REPOSITORY"
+  assets=$(gh api "$api/releases/$id" --jq '.assets[] | [.name, .digest] | @tsv')
+  for file in "${files[@]}"; do
+    digest=$(sha256sum "$file")
+    grep -Fxq "$file"$'\t'"sha256:${digest%% *}" <<< "$assets"
+  done
+)
+
+# Reserve the release ref atomically. Never move an existing tag.
+ref="refs/tags/$tag"
+if [[ -z $(gh api "$api/git/matching-refs/tags/$tag" --jq ".[] | select(.ref == \"$ref\") | .ref") ]]; then
+  gh api --method POST "$api/git/refs" -f ref="$ref" -f sha="$revision" --silent
+fi
+[[ $(gh api "$api/commits/$ref" --jq .sha) == "$revision" ]]
+gh api --method PATCH "$api/releases/$id" -f tag_name="$tag" -f target_commitish="$revision" \
+  -F draft=false -F prerelease=false -f make_latest=true --jq .html_url
