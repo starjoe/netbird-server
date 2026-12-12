@@ -1,10 +1,14 @@
-# NetBird Server
+<img src="netstar.png" width="64" alt="">
+
+# NetStar Server
 
 **English** · [简体中文](README.zh-CN.md)
 
 ## Self-hosted event edition
 
-This edition adds traffic event queries, HTTPS webhooks for traffic and audit events, and approval for newly registered peers to a single-organization deployment. `netbird-server` manages accounts, peer enrollment, and network policies. The separate `netbird-events` service receives, stores, and delivers events. The companion Dashboard supports nine interface languages. [Dashboard README](https://github.com/starjoe/netbird-dashboard/blob/selfhost-traffic/README.md)
+NetStar is maintained independently by starjoe and is based on [NetBird](https://github.com/netbirdio/netbird). Server and Events share one source revision and support NetBird clients.
+
+This edition adds traffic event queries, HTTPS webhooks for traffic and audit events, and approval for newly registered peers to a single-organization deployment. `netbird-server` manages accounts, peer enrollment, and network policies. The separate `netbird-events` service receives, stores, and delivers events. The companion Dashboard supports nine interface languages. [Dashboard README](https://github.com/starjoe/netstar-dashboard/blob/selfhost-traffic/README.md)
 
 ### Dashboard compatibility
 
@@ -34,9 +38,13 @@ docker compose -f docker-compose.yml -f compose.events.split.yaml up -d --pull n
 
 ### Upstream sync and Docker images
 
-GitHub Actions checks official stable releases hourly. An upgrade pull request runs build, peer approval, traffic ingestion, and webhook checks. After they pass, a maintainer reviews and merges the pull request. [Upstream sync runs](https://github.com/starjoe/netbird-server/actions/workflows/selfhost-upstream.yml)
+GitHub Actions checks official stable releases hourly. An upgrade pull request runs build, peer approval, traffic ingestion, and webhook checks. After they pass, a maintainer reviews and merges the pull request. [Upstream sync runs](https://github.com/starjoe/netstar-server/actions/workflows/selfhost-upstream.yml)
 
-Updates to `selfhost-traffic` package Server and the event service as Linux amd64 Docker images. Download and extract the archive from **Artifacts** on a successful run, then load both images with `docker load -i netbird-server-images-linux-amd64.tar.gz`. Artifacts are retained for 30 days. [Server image builds](https://github.com/starjoe/netbird-server/actions/workflows/selfhost-build.yml)
+Updates to `selfhost-traffic` package Server and the event service as Linux amd64 Docker images. Download and extract the archive from **Artifacts** on a successful run, then load both images with `docker load -i netbird-server-images-linux-amd64.tar.gz`. Artifacts are retained for 30 days. [Server image builds](https://github.com/starjoe/netstar-server/actions/workflows/selfhost-build.yml)
+
+### Licenses and source
+
+The repository defaults to [BSD-3-Clause](LICENSE). [Combined](combined/LICENSE), [Management and Events](management/LICENSE), [Signal](signal/LICENSE), [Relay](relay/LICENSE), [Proxy](proxy/LICENSE) and the [identity migration tool](tools/idp-migrate/LICENSE) use AGPLv3. Retain the applicable notices, conditions, disclaimers and dated changes. Supply corresponding source and build scripts with binaries and offer remote users free access to the exact modified source.
 
 ## Upstream NetBird project
 
@@ -225,8 +233,7 @@ In November 2022, NetBird joined the [StartUpSecure program](https://www.forschu
 We build on open source technologies like [WireGuard®](https://www.wireguard.com/), [Pion ICE](https://github.com/pion/ice), and [Rosenpass](https://rosenpass.eu). We greatly appreciate the work these projects are doing, and we'd love it if you could support them too (e.g., by starring or contributing).
 
 ### Legal
-This repository is licensed under the BSD-3-Clause license, which applies to all parts of the repository except for the directories management/, signal/ and relay/.
-Those directories are licensed under the GNU Affero General Public License version 3.0 (AGPLv3). See the respective LICENSE files inside each directory.
+See [NetStar licensing](#licenses-and-source) and the LICENSE files in the relevant directories.
 
 _WireGuard_ and the _WireGuard_ logo are [registered trademarks](https://www.wireguard.com/trademark-policy/) of Jason A. Donenfeld.
  
