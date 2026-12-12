@@ -114,15 +114,15 @@ func ServeDirectory(dir string, d LocalDirectory, audit activity.Store) (*http.S
 	router.HandleFunc("POST /report", func(w http.ResponseWriter, r *http.Request) {
 		var q reportLookup
 		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&q) != nil || !q.Source.IsValid() || !q.Destination.IsValid() {
-			http.Error(w, "invalid report", 400)
+			http.Error(w, "invalid report", http.StatusBadRequest)
 			return
 		}
 		result, err := d.Resolve(r.Context(), q)
 		if err != nil {
 			if errors.Is(err, errDenied) {
-				http.Error(w, "reporter not authorized", 403)
+				http.Error(w, "reporter not authorized", http.StatusForbidden)
 			} else {
-				http.Error(w, "directory unavailable", 503)
+				http.Error(w, "directory unavailable", http.StatusServiceUnavailable)
 			}
 			return
 		}
@@ -131,12 +131,12 @@ func ServeDirectory(dir string, d LocalDirectory, audit activity.Store) (*http.S
 	router.HandleFunc("POST /audit", func(w http.ResponseWriter, r *http.Request) {
 		var q auditLookup
 		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&q) != nil || q.Account == "" || q.Offset < 0 {
-			http.Error(w, "invalid audit query", 400)
+			http.Error(w, "invalid audit query", http.StatusBadRequest)
 			return
 		}
 		events, err := audit.Get(r.Context(), q.Account, q.Offset, auditPageSize, true)
 		if err != nil {
-			http.Error(w, "audit store unavailable", 503)
+			http.Error(w, "audit store unavailable", http.StatusServiceUnavailable)
 			return
 		}
 		_ = json.NewEncoder(w).Encode(events)

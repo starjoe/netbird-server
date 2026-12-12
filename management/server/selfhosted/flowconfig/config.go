@@ -18,8 +18,8 @@ import (
 )
 
 const (
-	PublicURL = "NB_SELFHOST_FLOW_URL"
-	Secret    = "NB_SELFHOST_FLOW_SECRET"
+	PublicURL     = "NB_SELFHOST_FLOW_URL"
+	SigningKeyEnv = "NB_SELFHOST_FLOW_SECRET"
 )
 
 func Validate() error {
@@ -27,15 +27,15 @@ func Validate() error {
 	if err != nil || addr.Scheme != "https" || addr.Hostname() == "" || addr.User != nil || (addr.Path != "" && addr.Path != "/") || addr.RawQuery != "" || addr.Fragment != "" {
 		return fmt.Errorf("%s must be an HTTPS origin", PublicURL)
 	}
-	key, err := base64.StdEncoding.DecodeString(os.Getenv(Secret))
+	key, err := base64.StdEncoding.DecodeString(os.Getenv(SigningKeyEnv))
 	if err != nil || len(key) < 32 {
-		return fmt.Errorf("%s must contain at least 32 random bytes encoded in base64", Secret)
+		return fmt.Errorf("%s must contain at least 32 random bytes encoded in base64", SigningKeyEnv)
 	}
 	return nil
 }
 
 func Signature(peerID string) string {
-	key, _ := base64.StdEncoding.DecodeString(os.Getenv(Secret)) // validated at startup
+	key, _ := base64.StdEncoding.DecodeString(os.Getenv(SigningKeyEnv)) // validated at startup
 	h := hmac.New(sha256.New, key)
 	h.Write([]byte("netbird-selfhost-flow/v1/" + peerID))
 	return base64.RawURLEncoding.EncodeToString(h.Sum(nil))

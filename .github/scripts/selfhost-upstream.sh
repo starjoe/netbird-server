@@ -55,6 +55,9 @@ discover() {
   relation=$(gh api "repos/$GITHUB_REPOSITORY/compare/$release_sha...$base" --jq .status 2>/dev/null) || relation=
   if [[ $relation == ahead || $relation == identical ]]; then
     echo "The working branch already includes $tag."
+    if [[ $relation == ahead ]]; then
+      bash .github/scripts/selfhost-release.sh publish "$tag" "$release_sha" "$base"
+    fi
     return
   fi
   output tag "$tag"

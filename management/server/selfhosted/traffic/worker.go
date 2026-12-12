@@ -105,6 +105,9 @@ func (s *Store) sendAudit(ctx context.Context, audit AuditSource) (bool, error) 
 	}
 	lower := time.UnixMilli(max(since, time.Now().Add(-retention).UnixMilli())).UTC()
 	event, err := audit.PendingDelivery(ctx, s.account, lower)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
 	if err != nil || event == nil {
 		return false, err
 	}

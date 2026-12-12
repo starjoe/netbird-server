@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"net"
 	"os"
@@ -12,9 +13,15 @@ import (
 )
 
 func main() {
+	if err := run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func run() error {
 	dir := os.Getenv(traffic.DataDirEnv)
 	if dir == "" {
-		log.Fatalf("%s is required", traffic.DataDirEnv)
+		return fmt.Errorf("%s is required", traffic.DataDirEnv)
 	}
 	address := os.Getenv("NB_SELFHOST_EVENTS_LISTEN")
 	if address == "" {
@@ -22,12 +29,10 @@ func main() {
 	}
 	listener, err := net.Listen("tcp", address)
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 	defer listener.Close()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err = traffic.Serve(ctx, listener, dir); err != nil {
-		log.Fatal(err)
-	}
+	return traffic.Serve(ctx, listener, dir)
 }

@@ -931,8 +931,10 @@ func (am *DefaultAccountManager) AddPeer(ctx context.Context, accountID, setupKe
 		}
 
 		insertErr = am.Store.ExecuteInTransaction(ctx, func(transaction store.Store) error {
-			// Serialize admission with enabling or disabling the account gate.
-			current, err := transaction.GetAccountSettings(ctx, store.LockingStrengthShare, accountID)
+			// IncrementNetworkSerial updates this account later in the transaction.
+			// Take its write lock before the setup key to avoid a shared-lock upgrade
+			// deadlock and read the approval setting under the same lock.
+			current, err := transaction.GetAccountSettings(ctx, store.LockingStrengthUpdate, accountID)
 			if err != nil {
 				return err
 			}

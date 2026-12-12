@@ -7,6 +7,8 @@ x-events-environment: &events-environment
 
 services:
   dashboard:
+    environment:
+      NETSTAR_SERVER_REVISION: "${NETSTAR_SERVER_REVISION:-}"
     image: netbird-dashboard:selfhost-events-i18n-zh-cn-v2
   netbird-server:
     image: netbird-server:selfhost-events-split
