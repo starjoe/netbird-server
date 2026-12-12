@@ -44,6 +44,8 @@ GitHub Actions 每小时检查官方正式版。升级 PR 会验证构建、设�
 
 ### 许可与源码
 
+对于附有 `BUILD.txt` 的构建，核对镜像摘要，并在解压后执行 `sha256sum -c SHA256SUMS`。将 Server 源码链接中的 40 位提交号填入 Compose `.env` 的 `NETSTAR_SERVER_REVISION`。NetStar 控制台据此在 **源码与许可** 页面提供对应的后端源码。
+
 仓库默认采用 [BSD-3-Clause](LICENSE)。[Combined](combined/LICENSE)、[Management 与 Events](management/LICENSE)、[Signal](signal/LICENSE)、[Relay](relay/LICENSE)、[Proxy](proxy/LICENSE) 和 [身份迁移工具](tools/idp-migrate/LICENSE) 适用 AGPLv3。保留适用的版权、许可条件、免责条款和注明日期的修改记录。分发二进制时附上对应源码和构建脚本，向远程用户显著提供运行版本的免费源码入口。
 
 ## 上游 NetBird 项目

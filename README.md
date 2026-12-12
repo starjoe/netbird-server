@@ -44,6 +44,8 @@ Updates to `selfhost-traffic` package Server and the event service as Linux amd6
 
 ### Licenses and source
 
+For builds with `BUILD.txt`, match the image digests to the deployed images. Verify the extracted archive with `sha256sum -c SHA256SUMS`. Set `NETSTAR_SERVER_REVISION` in the Compose `.env` to the full commit ID in the Server source link. The NetStar Dashboard uses that ID to link to this build from **Source & licenses**.
+
 The repository defaults to [BSD-3-Clause](LICENSE). [Combined](combined/LICENSE), [Management and Events](management/LICENSE), [Signal](signal/LICENSE), [Relay](relay/LICENSE), [Proxy](proxy/LICENSE) and the [identity migration tool](tools/idp-migrate/LICENSE) use AGPLv3. Retain the applicable notices, conditions, disclaimers and dated changes. Supply corresponding source and build scripts with binaries and offer remote users free access to the exact modified source.
 
 ## Upstream NetBird project

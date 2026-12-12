@@ -27,6 +27,8 @@
 
 ## 使用自动打包的镜像
 
+使用附有 `BUILD.txt` 的构建时，在两个解压目录中分别执行 `sha256sum -c SHA256SUMS`。将后端构建记录中 `Source` 链接末尾的 40 位提交号写入 Compose 目录的 `.env`，变量名为 `NETSTAR_SERVER_REVISION`。更新后从控制台的 **源码与许可** 页面下载并核对两个组件的对应源码。
+
 合并后，GitHub Actions 会自动编译并打包 Linux amd64 Docker 镜像。打开 Server 和 Dashboard 各自最新的成功打包运行，在 **Artifacts** 下载并解压归档。Server 归档包含 `netbird-server:selfhost-events-split` 和 `netbird-events:selfhost`，两个镜像来自同一份源码。Dashboard 自动升级后的构建产物在对应的上游同步运行中。 [Server 打包](https://github.com/starjoe/netstar-server/actions/workflows/selfhost-build.yml)、[Dashboard 打包](https://github.com/starjoe/netstar-dashboard/actions/workflows/selfhost-build.yml)、[Dashboard 上游同步](https://github.com/starjoe/netstar-dashboard/actions/workflows/selfhost-upstream.yml)
 
 ```sh
@@ -41,9 +43,14 @@ Dashboard 需要 Node.js 24，Docker 需要支持构建 Linux 容器。从同一
 ```sh
 git clone https://github.com/starjoe/netstar-server.git
 git clone https://github.com/starjoe/netstar-dashboard.git
-docker build -f netstar-server/combined/Dockerfile.multistage -t netbird-server:selfhost-events-split netstar-server
+mkdir -p dist
+git -C netstar-server archive --format=tar.gz -o ../dist/server-source.tar.gz HEAD
+git -C netstar-dashboard archive --format=tar.gz -o ../dist/dashboard-source.tar.gz HEAD
+docker build -f netstar-server/combined/Dockerfile.multistage --build-arg NETSTAR_REVISION="$(git -C netstar-server rev-parse HEAD)" -t netbird-server:selfhost-events-split netstar-server
 docker build -f netstar-server/combined/Dockerfile.multistage --target events -t netbird-events:selfhost netstar-server
-(cd netstar-dashboard && npm ci && NEXT_PUBLIC_DASHBOARD_VERSION="selfhost-$(git rev-parse --short HEAD)" npm run build)
+(cd netstar-dashboard && npm ci && NETSTAR_SOURCE_ARCHIVE=../dist/dashboard-source.tar.gz \
+  NETSTAR_SERVER_SOURCE_ARCHIVE=../dist/server-source.tar.gz \
+  NEXT_PUBLIC_DASHBOARD_VERSION="selfhost-$(git rev-parse --short HEAD)" npm run build)
 docker build -f netstar-dashboard/docker/Dockerfile -t netbird-dashboard:selfhost-events-i18n-zh-cn-v2 netstar-dashboard
 ```
 
